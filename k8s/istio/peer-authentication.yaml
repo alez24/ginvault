@@ -17,15 +17,17 @@
 #    sarebbero rifiutate e il sito non risponderebbe. Su quella porta il
 #    gateway riceve anche le chiamate dei microservizi (JWKS), che arrivano
 #    comunque in mTLS dai loro sidecar. Chi altro può arrivarci in chiaro lo
-#    decidono le NetworkPolicy (networkpolicy-frontend-gateway.yaml).
+#    decidono le NetworkPolicy (networkpolicy-frontend-gateway.yaml). Le
+#    AuthorizationPolicy accettano richieste senza identità solo su questa
+#    porta (authorization-policy.yaml).
 #
 #   kubectl get peerauthentication -n ginvault
 #   istioctl x describe pod <pod> -n ginvault     "Workload mTLS mode: STRICT"
 #
 # Il certificato di ogni sidecar lo firma istiod, con l'identità SPIFFE della
 # ServiceAccount del pod (spiffe://cluster.local/ns/ginvault/sa/<nome>), dura
-# 24 ore e si rinnova da solo. Per ora tutti i pod usano la ServiceAccount
-# "default": stessa identità per tutti.
+# 24 ore e si rinnova da solo. Ogni microservizio ha la sua ServiceAccount
+# (k8s/serviceaccount.yaml), quindi la sua identità.
 #   istioctl proxy-config secret deploy/ricette -n ginvault
 # Come vedere che edizioni -> ricette è cifrato: k8s/README.md, sezione
 # «Istio: mTLS tra i microservizi».

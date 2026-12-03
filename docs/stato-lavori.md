@@ -1,12 +1,19 @@
 # GinVault: stato dei lavori
 
-Aggiornato al 13 novembre 2026. Tutto quello che è stato fatto finora, in ordine,
+Aggiornato al 3 dicembre 2026. Tutto quello che è stato fatto finora, in ordine,
 e il punto esatto in cui siamo arrivati.
 
 ## In breve: dove siamo
 
-- **Branch:** `istio`, creato il 12 novembre da `main` aggiornato (`1d63dad`,
-  il merge della PR #6).
+- **Branch:** `authz`, creato il 3 dicembre da `main` aggiornato (`3b592e5`,
+  il merge della PR #7).
+- **Identità e AuthorizationPolicy finite:** i 4 passi (vedi
+  [Identità e AuthorizationPolicy](#identità-e-authorizationpolicy)), sul
+  cluster e nei file. Dopo l'ok al passo A l'utente ha chiesto di fare B, C e
+  D senza fermarsi e i commit tutti alla fine. Il 3 dicembre, dopo le sue demo
+  dal browser con le policy attive, ha dato l'ok a un commit unico,
+  «Identità e AuthorizationPolicy», sul branch `authz`, con push e PR verso
+  `main`.
 - **Storia di Elena finita e unita in `main`:** i 7 passi, da `86fe672` a
   `cbb04e5`, sono nella **PR #4**, unita il 10 novembre con il merge commit
   `3d00b6f`. La **PR #5** (`7af367a`) ha aggiornato questo file. I branch
@@ -17,21 +24,22 @@ e il punto esatto in cui siamo arrivati.
   novembre con il merge commit `1d63dad`. I passi 5, 6 e 7 sono fatti di fila,
   senza fermarsi (richiesta dell'11 novembre). Il branch `storia-giulia` c'è
   ancora, in locale e su GitHub.
-- **Istio e circuit breaker finiti sul branch `istio`:** i 4 passi (vedi
-  [Istio e circuit breaker](#istio-e-circuit-breaker)) sono fatti sul cluster
-  e nei file. Il passo 4 l'ho fatto senza fermarmi, su richiesta dell'utente
-  del 12 novembre («fai tutti i passi senza ok»). Il 13 novembre l'utente ha
-  dato l'ok: `7f359c1` per Istio, poi un secondo commit per il messaggio di
-  edizioni (`CatalogoRicetteRest`, edizioni 0.7), push e **PR #7** verso
-  `main`. Dopo il merge: le AuthorizationPolicy.
+- **Istio e circuit breaker finiti e uniti in `main`:** i 4 passi (vedi
+  [Istio e circuit breaker](#istio-e-circuit-breaker)) in `7f359c1`, il
+  messaggio di edizioni (edizioni 0.7) in `ced8654`. Sono nella **PR #7**,
+  unita il 3 dicembre con il merge commit `3b592e5`, su richiesta
+  dell'utente, dopo i test e la build del front-end. Il branch `istio` c'è
+  ancora, in locale e su GitHub.
 - **Fatto dall'utente il 13 novembre:** il login e le demo dal browser, sul
-  cluster, funzionano. La chiave Stripe è nel Secret `pagamenti-stripe`
+  cluster, funzionano. Il 3 dicembre le ha rifatte con le AuthorizationPolicy
+  attive: funzionano. La chiave Stripe è nel Secret `pagamenti-stripe`
   (controllato il 12 novembre, senza leggerne il valore).
 - Sul cluster girano `frontend:0.4`, `gateway:0.3`, `edizioni:0.7`,
   `ricette:0.2` (2 repliche), `magazzino:0.3`, `produzione:0.4`,
   `pagamenti:0.1` e `notifiche:0.1` (2 repliche), con Istio 1.31.4 (istiod, i
   sidecar nei microservizi e nel front-end, mTLS STRICT tra i sidecar, circuit
-  breaker su edizioni → ricette).
+  breaker su edizioni → ricette). Ogni microservizio ha la sua ServiceAccount,
+  e le AuthorizationPolicy permettono solo le chiamate previste.
   Dopo un riavvio del PC servono di nuovo Docker Desktop e `minikube start`.
 
 ## Cronologia dei commit
@@ -62,11 +70,11 @@ e il punto esatto in cui siamo arrivati.
 | `f4e7c9d` (PR #6) | 11 nov | **Giulia, passo 6: pagamenti e notifiche su Kubernetes** (vedi sotto) |
 | `a82d44b` (PR #6) | 11 nov | **Giulia, passo 7: integrazione e demo** (vedi sotto) |
 | `7f359c1` (PR #7) | 13 nov | **Istio e circuit breaker**: i 4 passi (vedi sotto) |
-| (PR #7) | 13 nov | **Edizioni: i 502, 503 e 504 di Istio diventano «Ricette non disponibile»** (edizioni 0.7, vedi sotto) |
+| `ced8654` (PR #7) | 13 nov | **Edizioni: i 502, 503 e 504 di Istio diventano «Ricette non disponibile»** (edizioni 0.7, vedi sotto) |
 
-Le PR dalla #1 alla #6 sono unite in `main` con merge commit: quello della PR
+Le PR dalla #1 alla #7 sono unite in `main` con merge commit: quello della PR
 #4 è `3d00b6f`, quello della PR #5 è `7af367a`, quello della PR #6 è `1d63dad`
-(12 novembre).
+(12 novembre), quello della PR #7 è `3b592e5` (3 dicembre).
 
 ## Istio e circuit breaker
 
@@ -433,6 +441,227 @@ Secondo commit della PR #7, su richiesta dell'utente del 13 novembre.
   - dall'Ingress `/`, `/soci` e i sei `/health` 200, un'API 401.
 - **Non verificato sul cluster:** il nuovo testo con un guasto vero, perché
   serve la POST di Marco con il login. Lo coprono i test.
+
+## Identità e AuthorizationPolicy
+
+Richiesta del 3 dicembre, con le stesse regole di lavoro: un passo alla volta,
+stop per l'ok, commit solo su richiesta, `.env` mai letto, test busybox dopo
+ogni modifica alle policy.
+
+| # | Passo | Stato |
+|---|---|---|
+| 0 | Pulizia: la `c` in `DettaglioOrdine.tsx`, la riga 7 del `README.md`; merge della PR #7; branch `authz` | ✅ fatto |
+| A | Identità: una ServiceAccount per microservizio, `automountServiceAccountToken: false`; con istioctl un ID SPIFFE diverso per ogni pod | ✅ fatto |
+| B | Deny-by-default: una AuthorizationPolicy che nega tutto, più le ALLOW per le chiamate previste (ingress-nginx, gateway, edizioni → ricette, produzione → magazzino:9084, WebSocket di notifiche, probe) | ✅ fatto |
+| C | Prova: una chiamata non prevista riceve 403 `RBAC: access denied`; le demo di Marco, Elena, Giulia e Istio funzionano; `docs/demo-authz.md` | ✅ fatto |
+| D | Documentazione: «chi può chiamare chi», NetworkPolicy contro AuthorizationPolicy, la dashboard; questo file | ✅ fatto |
+
+### Pulizia e merge della PR #7
+
+- **`frontend/src/pagine/acquisti/DettaglioOrdine.tsx`:** tolta la `c` di
+  troppo (`cimport`). Era solo nella copia di lavoro, mai committata: dopo la
+  correzione il file è identico a quello in `main`, quindi non serve un commit
+  su `authz`.
+- **`README.md`:** `git restore`, la riga 7 dell'utente annullata su sua
+  richiesta. Era l'unica differenza.
+- **Front-end:** 106 test su 106 verdi, `npm run build` riuscita (l'avviso sui
+  chunk oltre 500 kB c'era già).
+- **PR #7:** l'ultimo commit era ancora `ced8654`, la PR senza conflitti.
+  `gh pr merge 7 --merge`, con il controllo dello SHA: merge commit
+  `3b592e5`. Poi `main` aggiornato e il branch `authz`.
+
+### Passo A: una ServiceAccount per servizio
+
+- **`k8s/serviceaccount.yaml`**, nel kustomization:
+  - otto ServiceAccount: gateway, frontend, edizioni, ricette, produzione,
+    magazzino, pagamenti, notifiche;
+  - tutte con `automountServiceAccountToken: false`: nessun servizio usa
+    l'API di Kubernetes (controllato nel codice: nessun client Kubernetes,
+    nessuna lettura del token);
+  - il sidecar non ne ha bisogno: per il certificato usa il suo token nel
+    volume `istio-token`.
+- **Gli otto Deployment:** `serviceAccountName: <nome>` nel template del pod.
+- **Restano su `default`:** i sei database, Kafka e il Job dei topic, che non
+  hanno il sidecar.
+- **Sul cluster:**
+  - prima, memoria a **4,64 GiB su 8**;
+  - le ServiceAccount con `kubectl apply -f`;
+  - i Deployment uno alla volta (`kubectl apply -f k8s/<servizio>.yaml -n
+    ginvault`, poi `rollout status`). Tutti insieme sarebbero stati fino a 8
+    pod in più nello stesso momento;
+  - dopo, **4,90 GiB**.
+- **Verificato (3 dic):**
+  - 18 pod Ready, ognuno dei microservizi con la sua ServiceAccount;
+  - nel container di edizioni `/var/run/secrets/kubernetes.io/serviceaccount`
+    non esiste; nel sidecar c'è `istio-token`;
+  - **con istioctl**, dal certificato di ognuno degli 11 sidecar
+    (`istioctl proxy-config secret`, il *Subject Alternative Name*): un ID
+    SPIFFE diverso per ogni servizio, da `.../sa/gateway` a
+    `.../sa/notifiche`;
+  - dalla parte di chi riceve: il sidecar di ricette vede edizioni come
+    `spiffe://cluster.local/ns/ginvault/sa/edizioni` e il gateway come
+    `.../sa/gateway`, tutti e due in `mutual_tls`;
+  - `istioctl proxy-status`: 11 sidecar sincronizzati;
+  - **i percorsi delle demo:**
+    - dall'Ingress `/`, `/soci` e i sei `/health` 200, un'API 401;
+    - gRPC produzione → magazzino:9084, da un container effimero con curl nel
+      pod di produzione: `grpc-status: 16` (manca il JWT) con
+      `server: envoy`;
+    - WebSocket dal pod del gateway a `notifiche:8086/avvisi`: `101` da
+      Envoy, poi la chiusura 4401 «JWT mancante o non valido»;
+  - `kubectl diff -k k8s/`: solo il Job `kafka-topic`, che si cancella da solo
+    dopo l'esecuzione.
+- **Documentazione:**
+  - `k8s/README.md`:
+    - la riga di `serviceaccount.yaml` nella tabella dei file;
+    - la sezione nuova «Istio: identità e AuthorizationPolicy», per ora con
+      le identità: la funzione PowerShell `Identita` e le metriche di ricette;
+    - corretti i punti che dicevano «tutti i pod usano la ServiceAccount
+      `default`»: NetworkPolicy, mTLS, scelte e limiti;
+  - un commento in `istio/peer-authentication.yaml` e in `docs/demo-istio.md`.
+- **Dashboard:** il percorso **Cluster → Service Accounts** l'ho
+  controllato al passo D.
+
+### Passo B: deny-by-default
+
+- **La richiesta dell'utente per ingress-nginx:**
+  - su frontend e gateway accettare le richieste senza principal, solo sulle
+    porte in `PERMISSIVE`;
+  - la NetworkPolicy garantisce che lì arrivi solo il namespace
+    `ingress-nginx`;
+  - un'alternativa migliore andava spiegata prima di applicarla.
+- **Applicata la sua soluzione.** Le alternative non mi sembrano migliori qui:
+  - **sidecar nel controller:** l'addon di Minikube si riapplica a ogni
+    `minikube start`, servono le annotazioni `service-upstream` e
+    `upstream-vhost`, e c'è un sidecar in più;
+  - **ingress gateway di Istio:** un Deployment in più e l'Ingress da
+    riscrivere;
+  - **`ipBlocks`:** l'IP del controller cambia.
+- **Una precisazione** sulla premessa «la NetworkPolicy garantisce», scritta
+  nel README e nei commenti:
+  - vale intera per il front-end;
+  - sul gateway la NetworkPolicy fa entrare anche i pod con la label dei
+    microservizi, per la JWKS. Un pod con quella label ma senza sidecar
+    arriva quindi in chiaro alla 8080 del gateway, come un browser (401 senza
+    sessione), ma non va oltre: i servizi accettano solo l'identità del
+    gateway;
+  - lo stesso vale per il container `istio-proxy`.
+- **`k8s/istio/authorization-policy.yaml`**, nel kustomization di
+  `k8s/istio/`:
+  - `nega-tutto`: `spec: {}`, nessun selector;
+  - `verso-frontend`: `notPrincipals: ["*"]` sulla 8080;
+  - `verso-gateway`:
+    - `notPrincipals: ["*"]` sulla 8080;
+    - le sei identità dei servizi, solo `GET /.well-known/jwks.json`;
+  - `verso-edizioni` (8081), `verso-produzione` (8083), `verso-pagamenti`
+    (8085), `verso-notifiche` (8086, anche il WebSocket): solo `sa/gateway`;
+  - `verso-ricette` (8082): `sa/gateway` e `sa/edizioni`;
+  - `verso-magazzino`: `sa/gateway` sulla 8084, `sa/produzione` sulla 9084.
+- **Le chiamate previste** le ho ricavate dalle ConfigMap (`*_URI`,
+  `JWKS_URI`, `MAGAZZINO_GRPC`) e dal codice: niente webhook in entrata, gli
+  altri flussi passano da Kafka o escono verso Stripe.
+- **Le porte** sono quelle dei container (frontend 8080, non la 80 del
+  Service).
+- **Prima di applicare:** `kubectl apply -k k8s/istio/ --dry-run=server` e
+  `istioctl analyze`, senza problemi.
+- **Commenti** in `istio/peer-authentication.yaml` e in
+  `networkpolicy-frontend-gateway.yaml`: le AuthorizationPolicy contano su
+  quelle policy.
+
+### Passo C: le prove e `docs/demo-authz.md`
+
+- **Verificato (3 dic)**, con container effimeri con `curl` nei pod dei
+  servizi (le chiamate escono con l'identità del pod):
+  - **previste, tutte passano:**
+    - edizioni → ricette 200;
+    - gateway → i sei `/health` 200;
+    - i sei servizi → JWKS del gateway 200;
+    - gRPC produzione → magazzino:9084 `grpc-status 16` (lo dà magazzino:
+      manca il JWT);
+    - WebSocket gateway → notifiche `101`;
+  - **non previste, subito `403 RBAC: access denied`:**
+    - ricette e produzione → magazzino:8084;
+    - ricette → edizioni;
+    - edizioni → notifiche, anche il WebSocket;
+    - edizioni → gateway `/api/ricette/health`;
+  - **pod di prova** con il sidecar, la ServiceAccount `prova` e la label dei
+    microservizi (`k8s/istio/demo/pod-di-prova.yaml`): 403 verso edizioni,
+    ricette e la JWKS del gateway. La NetworkPolicy del gateway lo faceva
+    passare;
+  - **label contro identità sul gRPC:**
+    - un pod con la label di produzione e l'identità `prova`
+      (`k8s/istio/demo/finta-produzione.yaml`, readiness sempre falsa, così
+      non entra nel Service): `grpc-status 7`, `RBAC: access denied`;
+    - da ricette, senza la label, la NetworkPolicy ferma la connessione: dopo
+      30,2 s `grpc-status 14`, «connection timeout» (3 tentativi da 10 s);
+  - **metriche:** i 403 in `istio_requests_total` del sidecar che riceve,
+    con il `source_principal` di chi ha chiamato;
+  - **dall'Ingress:**
+    - `/`, `/soci` e i sei `/health` 200, un'API 401;
+    - il login Google con `redirect_uri=http://localhost/...`;
+    - il WebSocket senza login 401 dal gateway;
+    - `/.well-known/jwks.json` dall'Ingress è la pagina del front-end, non la
+      JWKS: non è esposta;
+  - **test busybox completo:** stessi risultati di prima, perché le
+    NetworkPolicy non sono cambiate. La JWKS dal container `istio-proxy`
+    risponde ancora: arriva in chiaro, senza identità, come l'Ingress;
+  - **probe:** `kubectl rollout restart deployment/ricette`, i pod nuovi
+    Ready. La readiness è riscritta su `15020 /app-health/ricette/readyz`;
+  - **demo di Istio con le policy:**
+    - un pod guasto: 8 risposte 200 su 8, con 2 retry;
+    - tutti e due i pod guasti: circuito aperto, `no healthy upstream` in 1-2
+      ms;
+    - dopo la pulizia di nuovo 200, `ejections_active` 0;
+  - **demo di Marco, Elena e Giulia:** provati senza login i loro percorsi
+    tra i servizi (tabella nella sezione 8 di `docs/demo-authz.md`). Il giro
+    dal browser con il login l'ha rifatto l'utente il 3 dicembre, con le
+    policy attive: funziona;
+  - **alla fine:**
+    - pod di prova e ServiceAccount `prova` cancellati, nessun EnvoyFilter;
+    - `kubectl diff -k k8s/istio/` vuoto, `kubectl diff -k k8s/` solo il Job
+      `kafka-topic`;
+    - 18 pod Ready;
+    - memoria **5,31 GiB su 8**: i container effimeri e i pod di prova;
+      prima delle policy 4,90.
+- **`docs/demo-authz.md`:**
+  - le funzioni PowerShell `Client`, `Chiama`, `Grpc`, `WebSocket`,
+    `Negate`;
+  - le identità e le policy;
+  - le chiamate previste, quelle non previste, il pod di prova;
+  - i due livelli;
+  - l'Ingress, le probe, le quattro demo;
+  - la pulizia e il riepilogo.
+
+  I comandi li ho rilanciati così come sono scritti, da una sessione nuova.
+
+### Passo D: la documentazione
+
+- **`k8s/README.md`:**
+  - la sezione «Istio: identità e AuthorizationPolicy»:
+    - deny-by-default;
+    - la tabella «chi può chiamare chi»;
+    - l'Ingress Controller senza identità e le alternative scartate;
+    - che cosa non passa dalle policy: database e Kafka, che restano protetti
+      dalle NetworkPolicy, le probe, `kubectl exec` e `port-forward`;
+    - la tabella NetworkPolicy contro AuthorizationPolicy;
+    - i comandi e la dashboard;
+  - l'introduzione e lo schema;
+  - la tabella dei file, il commento di `apply -k k8s/istio/`;
+  - le sezioni NetworkPolicy e mTLS;
+  - quattro problemi frequenti, tre scelte e limiti;
+  - la demo per l'esame;
+  - la prova del WebSocket, ora dal pod del gateway.
+- **La dashboard v2.7.0**, controllata accendendo l'addon per pochi minuti e
+  leggendo il menu nel suo codice, poi spento:
+  - **Cluster → Service Accounts**;
+  - **Cluster → Network Policies**;
+  - **Custom Resource Definitions → authorizationpolicies.security.istio.io**;
+  - corretto un errore vecchio: il README diceva «Service → Network
+    Policies».
+- **`README.md`:** lo stato (Istio, le identità, le AuthorizationPolicy;
+  database e Kafka protetti dalle NetworkPolicy), il link alla demo, la riga
+  sulla porta 9084.
+- **`docs/demo-istio.md`:** il client deve stare nel pod di edizioni.
 
 ## La storia di Giulia
 
@@ -1371,6 +1600,15 @@ c'erano già. Il dettaglio è in
   `ginvault/guasto`, varianti della DestinationRule e del VirtualService) si
   tolgono sempre alla fine, e si controlla con `kubectl diff -k k8s/` e
   `kubectl get envoyfilter -n ginvault`.
+- **Una modifica a tutti i Deployment** si applica un Deployment alla volta,
+  aspettando il rollout: insieme ripartirebbero tutti, con un pod in più
+  ciascuno, oltre gli 8 GiB.
+- **`kubectl diff`** vuole un programma `diff`: da Git Bash, non da
+  PowerShell.
+- **Dopo una modifica alle AuthorizationPolicy:**
+  - il test busybox;
+  - le chiamate previste e quelle non previste di `docs/demo-authz.md`;
+  - le prove dall'Ingress.
 
 ## Comandi per riprendere
 
@@ -1406,8 +1644,8 @@ PowerShell come amministratore, con Compose spento.
 ## Dopo la storia di Elena (dal piano, `docs/piano.md`)
 
 - **Storia di Giulia:** finita e unita in `main` (PR #6, `1d63dad`).
-- **Kubernetes:** Istio e circuit breaker, finiti sul branch `istio` (vedi
-  sopra). Dopo il merge: una ServiceAccount per servizio con le
-  AuthorizationPolicy.
+- **Kubernetes:** Istio e circuit breaker uniti in `main` (PR #7). Sul
+  branch `authz`: una ServiceAccount per servizio e le AuthorizationPolicy
+  (vedi sopra).
 - **Plus rimanenti:** repliche del consumer Kafka.
 - **Documentazione e prova generale:** diagrammi, presentazione, checklist.

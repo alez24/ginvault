@@ -97,6 +97,7 @@ spec:
             inclusionPrefixes:
               - "cluster.outbound|8082||ricette.ginvault.svc.cluster.local"
     spec:
+      serviceAccountName: edizioni   # l'identità del pod nel mesh: serviceaccount.yaml
       enableServiceLinks: false   # vedi edizioni-db.yaml
       containers:
         - name: edizioni

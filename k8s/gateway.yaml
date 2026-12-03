@@ -70,6 +70,7 @@ spec:
         app.kubernetes.io/component: gateway
         app.kubernetes.io/part-of: ginvault
     spec:
+      serviceAccountName: gateway   # l'identità del pod nel mesh: serviceaccount.yaml
       enableServiceLinks: false   # vedi edizioni-db.yaml
       containers:
         - name: gateway

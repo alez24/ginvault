@@ -40,7 +40,9 @@ kubectl get destinationrule,virtualservice,envoyfilter -n ginvault   # ricette e
 edizioni. È nello stesso pod dell'applicazione, quindi le sue richieste
 passano dal sidecar di edizioni, con le stesse regole delle chiamate di
 edizioni a Ricette (la route `da-edizioni` del VirtualService). Il container
-resta acceso un'ora.
+resta acceso un'ora. Deve stare proprio nel pod di edizioni: con le
+AuthorizationPolicy ([demo](demo-authz.md)) Ricette accetta solo edizioni e il
+gateway, e da un altro pod risponderebbe 403.
 
 ```powershell
 $e = kubectl get pod -n ginvault -l app.kubernetes.io/name=edizioni -o jsonpath='{.items[0].metadata.name}'
@@ -74,7 +76,7 @@ istioctl x describe pod $r -n ginvault                  # "Workload mTLS mode: S
 # In chiaro, da un pod senza sidecar: rifiutato ("Connection reset by peer", RIFIUTATA)
 kubectl run prova-chiaro -n ginvault --rm -i --restart=Never --image=busybox:1.36 --labels=sidecar.istio.io/inject=false -- sh -c 'wget -q -T 3 -O /dev/null http://ricette:8082/health && echo RISPOSTA || echo RIFIUTATA'
 # Le richieste di edizioni arrivano a Ricette in mutual_tls, con il certificato del mesh
-# (spiffe://.../sa/default: tutti i pod usano la ServiceAccount default)
+# (spiffe://.../sa/edizioni: ogni servizio ha la sua ServiceAccount)
 kubectl exec -n ginvault deploy/ricette -c istio-proxy -- pilot-agent request GET stats/prometheus 2>$null | Select-String 'istio_requests_total\{reporter="destination".*source_workload="edizioni"' | Select-Object -First 1 | ForEach-Object { if ($_.Line -match 'source_principal="([^"]*)".*connection_security_policy="([^"]*)"') { "$($Matches[2]) da $($Matches[1])" } }
 ```
 

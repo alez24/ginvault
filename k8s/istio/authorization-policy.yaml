@@ -1,0 +1,235 @@
+# =============================================================================
+# AuthorizationPolicy: chi può chiamare chi, per IDENTITÀ.
+#
+# Ogni sidecar sa chi lo chiama: con l'mTLS il client presenta il certificato
+# della sua ServiceAccount (k8s/serviceaccount.yaml), e nelle regole compare
+# come "principal": cluster.local/ns/ginvault/sa/<nome>.
+#
+# Deny-by-default:
+#   - "nega-tutto" non ha regole, quindi non permette niente: vale per tutti i
+#     pod con il sidecar del namespace. Un workload nuovo, o un pod di prova,
+#     non riceve nessuna chiamata finché qualcuno non lo permette;
+#   - una policy ALLOW per ogni servizio dice chi può chiamarlo e su quale
+#     porta. Basta che una ALLOW corrisponda perché la richiesta passi.
+# Una richiesta non prevista riceve dal sidecar di chi è chiamato:
+#   403 "RBAC: access denied"
+# senza arrivare all'applicazione.
+#
+# L'Ingress Controller (ingress-nginx) non ha il sidecar, quindi non ha
+# un'identità: arriva in chiaro sulla porta 8080 di frontend e gateway, l'unica
+# in PERMISSIVE (peer-authentication.yaml). Lì si accettano le richieste SENZA
+# principal (notPrincipals: ["*"]), solo su quella porta. Che a quella porta
+# arrivi l'Ingress Controller lo garantiscono le NetworkPolicy
+# (networkpolicy-frontend-gateway.yaml):
+#   - il front-end accetta solo ingress-nginx;
+#   - il gateway anche i microservizi (per la JWKS): un pod con la label dei
+#     microservizi ma senza sidecar arriverebbe al gateway in chiaro, come un
+#     browser da internet. Il gateway lo tratta come tale: senza sessione e
+#     senza JWT, 401. I servizi dietro il gateway accettano solo l'identità
+#     del gateway, quindi da lì non si va oltre.
+#
+# Che cosa NON passa da queste policy:
+#   - database e Kafka: non hanno il sidecar, li proteggono le NetworkPolicy;
+#   - le probe di Kubernetes: il kubelet chiama l'agente di Istio (porta
+#     15020), che chiama l'applicazione da 127.0.0.6, senza passare da Envoy;
+#   - kubectl exec e kubectl port-forward: entrano nel pod da localhost.
+#
+#   kubectl get authorizationpolicy -n ginvault
+#   istioctl x authz check <pod> -n ginvault     le regole nel sidecar del pod
+# Spiegazione e prove: k8s/README.md, sezione «Istio: identità e
+# AuthorizationPolicy», e docs/demo-authz.md.
+# =============================================================================
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: nega-tutto
+  labels:
+    app.kubernetes.io/part-of: ginvault
+spec: {}
+---
+# Front-end: solo l'Ingress Controller, in chiaro, sulla 8080
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: verso-frontend
+  labels:
+    app.kubernetes.io/part-of: ginvault
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: frontend
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            notPrincipals: ["*"]
+      to:
+        - operation:
+            ports: ["8080"]
+---
+# Gateway: l'Ingress Controller (in chiaro) sulla 8080; i microservizi solo
+# per scaricare le chiavi con cui verificano i JWT
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: verso-gateway
+  labels:
+    app.kubernetes.io/part-of: ginvault
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gateway
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            notPrincipals: ["*"]
+      to:
+        - operation:
+            ports: ["8080"]
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/ginvault/sa/edizioni
+              - cluster.local/ns/ginvault/sa/ricette
+              - cluster.local/ns/ginvault/sa/produzione
+              - cluster.local/ns/ginvault/sa/magazzino
+              - cluster.local/ns/ginvault/sa/pagamenti
+              - cluster.local/ns/ginvault/sa/notifiche
+      to:
+        - operation:
+            ports: ["8080"]
+            methods: ["GET"]
+            paths: ["/.well-known/jwks.json"]
+---
+# Edizioni: solo il gateway (/api/edizioni/**)
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: verso-edizioni
+  labels:
+    app.kubernetes.io/part-of: ginvault
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: edizioni
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/ginvault/sa/gateway"]
+      to:
+        - operation:
+            ports: ["8081"]
+---
+# Ricette: il gateway (/api/ricette/**) ed edizioni (legge la formulazione e
+# la segna usata)
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: verso-ricette
+  labels:
+    app.kubernetes.io/part-of: ginvault
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ricette
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/ginvault/sa/gateway
+              - cluster.local/ns/ginvault/sa/edizioni
+      to:
+        - operation:
+            ports: ["8082"]
+---
+# Produzione: solo il gateway (/api/produzione/**)
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: verso-produzione
+  labels:
+    app.kubernetes.io/part-of: ginvault
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: produzione
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/ginvault/sa/gateway"]
+      to:
+        - operation:
+            ports: ["8083"]
+---
+# Magazzino: il gateway sulla porta HTTP (/api/magazzino/**), produzione sulla
+# porta gRPC (Giacenze: Disponibilita, Riserva...)
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: verso-magazzino
+  labels:
+    app.kubernetes.io/part-of: ginvault
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: magazzino
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/ginvault/sa/gateway"]
+      to:
+        - operation:
+            ports: ["8084"]
+    - from:
+        - source:
+            principals: ["cluster.local/ns/ginvault/sa/produzione"]
+      to:
+        - operation:
+            ports: ["9084"]
+---
+# Pagamenti: solo il gateway (/api/pagamenti/**). I comandi di pagamento
+# arrivano da Kafka, e Stripe lo chiama pagamenti (in uscita)
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: verso-pagamenti
+  labels:
+    app.kubernetes.io/part-of: ginvault
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pagamenti
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/ginvault/sa/gateway"]
+      to:
+        - operation:
+            ports: ["8085"]
+---
+# Notifiche: solo il gateway, anche per il WebSocket degli avvisi (l'handshake
+# è una GET HTTP con l'upgrade, sulla stessa porta)
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: verso-notifiche
+  labels:
+    app.kubernetes.io/part-of: ginvault
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: notifiche
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/ginvault/sa/gateway"]
+      to:
+        - operation:
+            ports: ["8086"]

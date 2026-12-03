@@ -18,3 +18,4 @@ resources:
   - sidecar.yaml
   - peer-authentication.yaml
   - circuit-breaker-ricette.yaml
+  - authorization-policy.yaml

@@ -25,11 +25,15 @@ Il piano completo è in [`docs/piano.md`](docs/piano.md).
 > nginx su `http://localhost` ([`frontend/README.md`](frontend/README.md)).
 > Su Minikube gira tutto questo, Kafka compreso, dietro un Ingress, con
 > NetworkPolicy che isolano database, front-end, gateway, Kafka e la porta gRPC
-> ([`k8s/README.md`](k8s/README.md)). Le demo:
+> ([`k8s/README.md`](k8s/README.md)). Istio aggiunge l'mTLS tra i servizi, il
+> circuit breaker su Edizioni → Ricette, un'identità per servizio e le
+> AuthorizationPolicy, che permettono solo le chiamate previste. Database e
+> Kafka non hanno il sidecar: restano protetti dalle NetworkPolicy. Le demo:
 > [storia di Marco](docs/demo-storia-marco.md),
 > [storia di Elena](docs/demo-storia-elena.md),
 > [storia di Giulia](docs/demo-storia-giulia.md),
-> [Istio, mTLS e circuit breaker](docs/demo-istio.md).
+> [Istio, mTLS e circuit breaker](docs/demo-istio.md),
+> [identità e AuthorizationPolicy](docs/demo-authz.md).
 
 ## Architettura
 
@@ -509,7 +513,8 @@ La partnership Produzione → Magazzino è l'unica chiamata sincrona tra i due
   campi è rifiutato senza toccare il magazzino;
 - se il piano non si salva dopo la riserva, Produzione la annulla con
   `AnnullaRiserva` (compensazione best effort, con log);
-- su Kubernetes solo produzione può aprire la 9084 (NetworkPolicy);
+- su Kubernetes solo produzione può aprire la 9084: la NetworkPolicy guarda
+  la label del pod, l'AuthorizationPolicy di Istio la sua identità;
 - **in Compose la porta 9084 è protetta solo dal JWT.** Non è pubblicata
   sull'host, ma le reti di Compose non filtrano per porta: ogni container
   della rete `backend` può collegarsi, e senza un JWT con il ruolo giusto

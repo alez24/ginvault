@@ -64,6 +64,7 @@ spec:
         # Consuma eventi: la NetworkPolicy di Kafka lo fa entrare
         ginvault/usa-kafka: "true"
     spec:
+      serviceAccountName: notifiche   # l'identità del pod nel mesh: serviceaccount.yaml
       enableServiceLinks: false
       # Allo spegnimento Notifiche chiude i WebSocket con 1001 (il browser si
       # ricollega a un altro pod) e lascia il consumer group

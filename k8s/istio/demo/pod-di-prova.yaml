@@ -1,0 +1,49 @@
+# =============================================================================
+# Un pod di prova CON il sidecar e con una ServiceAccount sua ("prova"), per
+# docs/demo-authz.md. Non è in nessun kustomization.
+#
+# Ha la label dei microservizi (app.kubernetes.io/component: microservizio):
+# la NetworkPolicy del gateway lo lascia passare, perché si fida delle label.
+# L'AuthorizationPolicy invece guarda l'identità del certificato,
+# spiffe://cluster.local/ns/ginvault/sa/prova, che non è tra quelle permesse:
+# 403 "RBAC: access denied". La label la può mettere chiunque crei un pod,
+# l'identità la firma istiod.
+#
+#   kubectl apply -f k8s/istio/demo/pod-di-prova.yaml
+#   kubectl wait pod/prova-authz -n ginvault --for=condition=Ready --timeout=120s
+#   kubectl exec -n ginvault prova-authz -c curl -- curl -s http://edizioni:8081/health
+#   kubectl delete -f k8s/istio/demo/pod-di-prova.yaml
+# =============================================================================
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prova
+  namespace: ginvault
+  labels:
+    app.kubernetes.io/part-of: ginvault
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prova-authz
+  namespace: ginvault
+  labels:
+    app.kubernetes.io/name: prova-authz
+    app.kubernetes.io/component: microservizio
+    app.kubernetes.io/part-of: ginvault
+spec:
+  serviceAccountName: prova
+  enableServiceLinks: false
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: curl
+      image: curlimages/curl:8.11.1
+      command: ["sleep", "3600"]
+      resources:
+        requests:
+          memory: 16Mi
+          cpu: 10m
+        limits:
+          memory: 32Mi

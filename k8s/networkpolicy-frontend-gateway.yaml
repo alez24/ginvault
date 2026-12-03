@@ -11,6 +11,11 @@
 # front-end e gateway. Con Docker Compose lo stesso isolamento lo danno le reti
 # (frontend-net, backend).
 #
+# Le AuthorizationPolicy di Istio (istio/authorization-policy.yaml) contano su
+# queste policy: sulla 8080 di frontend e gateway accettano le richieste in
+# chiaro, senza identità, perché qui solo l'Ingress Controller (e, sul
+# gateway, i pod con la label dei microservizi) può arrivarci.
+#
 # Come in networkpolicy-db.yaml si filtra solo il traffico in ENTRATA
 # (policyTypes: [Ingress]): quello in uscita resta libero (DNS, chiamate tra
 # servizi).
