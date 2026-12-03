@@ -1,0 +1,45 @@
+# =============================================================================
+# Un pod che si finge produzione: ha la label app.kubernetes.io/name: produzione
+# ma la ServiceAccount "prova" (creata da pod-di-prova.yaml, da applicare
+# prima). Per docs/demo-authz.md; non è in nessun kustomization.
+#
+# - La NetworkPolicy di magazzino (networkpolicy-magazzino.yaml) guarda la
+#   label: lo lascia arrivare alla porta gRPC 9084.
+# - L'AuthorizationPolicy verso-magazzino guarda l'identità del certificato,
+#   .../sa/prova e non .../sa/produzione: grpc-status 7 (PERMISSION_DENIED),
+#   "RBAC: access denied".
+#
+# La readiness fallisce sempre: il pod non diventa mai Ready, quindi non entra
+# negli endpoint del Service produzione e non riceve le chiamate del gateway.
+# Dopo 10 minuti si ferma da solo (sleep 600, restartPolicy Never) e resta
+# Completed finché non lo si cancella.
+#
+#   kubectl apply -f k8s/istio/demo/finta-produzione.yaml
+#   kubectl delete -f k8s/istio/demo/finta-produzione.yaml
+# =============================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prova-finta-produzione
+  namespace: ginvault
+  labels:
+    app.kubernetes.io/name: produzione
+spec:
+  serviceAccountName: prova
+  enableServiceLinks: false
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: curl
+      image: curlimages/curl:8.11.1
+      command: ["sleep", "600"]
+      readinessProbe:
+        exec:
+          command: ["false"]
+        periodSeconds: 30
+      resources:
+        requests:
+          memory: 16Mi
+          cpu: 10m
+        limits:
+          memory: 32Mi

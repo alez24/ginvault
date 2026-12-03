@@ -49,6 +49,7 @@ spec:
         app.kubernetes.io/component: microservizio
         app.kubernetes.io/part-of: ginvault
     spec:
+      serviceAccountName: ricette   # l'identità del pod nel mesh: serviceaccount.yaml
       enableServiceLinks: false
       containers:
         - name: ricette

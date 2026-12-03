@@ -9,6 +9,9 @@ ai database, a Kafka e ai Job: vedi [Istio](#istio-istiod-e-i-sidecar). Tra i
 sidecar il traffico è cifrato con mTLS: vedi [mTLS](#istio-mtls-tra-i-microservizi).
 Sulle chiamate da Edizioni a Ricette (due repliche) il sidecar applica timeout,
 un retry e il circuit breaker: vedi [circuit breaker](#istio-circuit-breaker-su-edizioni--ricette).
+Ogni microservizio ha la sua identità (una ServiceAccount), e le
+AuthorizationPolicy di Istio permettono solo le chiamate previste: vedi
+[identità e AuthorizationPolicy](#istio-identità-e-authorizationpolicy).
 
 ```
 browser
@@ -56,6 +59,9 @@ Tra due sidecar solo mTLS (STRICT); verso DB e Kafka TCP in chiaro, come prima;
 dall'Ingress in chiaro sulla 8080 di frontend e gateway.
 edizioni → ricette: timeout 1,8 s, un retry sull'altro pod, circuit breaker
 (un pod con 3 errori di fila resta fuori 30 s).
+AuthorizationPolicy: nega tutto, poi solo gateway → servizi, edizioni → ricette,
+produzione → magazzino:9084, servizi → JWKS del gateway; l'Ingress, senza
+identità, solo sulla 8080 di frontend e gateway.
 ```
 
 Il gateway inoltra anche `/api/ricette/**` al Service `ricette` e
@@ -81,6 +87,7 @@ proxy di Vite.
 | File | Oggetti |
 |---|---|
 | `namespace.yaml` | Namespace `ginvault`, con la label `istio-injection=enabled` |
+| `serviceaccount.yaml` | Otto ServiceAccount, una per microservizio e senza token dell'API: l'identità di ogni pod nel mesh |
 | `edizioni-db.yaml` | PersistentVolumeClaim, Deployment, Service |
 | `edizioni.yaml` | ConfigMap, Deployment, Service |
 | `ricette-db.yaml` | PersistentVolumeClaim, Deployment, Service |
@@ -106,9 +113,10 @@ proxy di Vite.
 | `istio/installazione.yaml` | La configurazione di Istio per `istioctl install`: profilo minimal, risorse ridotte. Non è in nessun kustomization |
 | `istio/sidecar.yaml` | Sidecar `default`: ogni Envoy conosce solo i Service di ginvault e istiod |
 | `istio/peer-authentication.yaml` | mTLS `STRICT` tra i sidecar; la porta 8080 di frontend e gateway accetta anche l'Ingress in chiaro |
+| `istio/authorization-policy.yaml` | AuthorizationPolicy: `nega-tutto` più una ALLOW per servizio (chi può chiamarlo, su quale porta) |
 | `istio/circuit-breaker-ricette.yaml` | DestinationRule (connectionPool, outlierDetection) e VirtualService (timeout, un retry) per le chiamate a Ricette |
 | `istio/kustomization.yaml` | Le risorse di Istio: `kubectl apply -k k8s/istio/`, dopo l'installazione |
-| `istio/demo/` | I guasti per la demo del circuit breaker ([`docs/demo-istio.md`](../docs/demo-istio.md)): EnvoyFilter sul sidecar di Ricette, la DestinationRule senza outlier detection, il `fault` del VirtualService. Non sono in nessun kustomization |
+| `istio/demo/` | I guasti per la demo del circuit breaker ([`docs/demo-istio.md`](../docs/demo-istio.md)): EnvoyFilter sul sidecar di Ricette, la DestinationRule senza outlier detection, il `fault` del VirtualService. I pod di prova per la demo delle AuthorizationPolicy ([`docs/demo-authz.md`](../docs/demo-authz.md)): `pod-di-prova.yaml` (ServiceAccount `prova`), `finta-produzione.yaml`. Non sono in nessun kustomization |
 
 I Secret non stanno in nessun file del repository: li crea lo script.
 
@@ -182,7 +190,7 @@ istioctl install -f k8s\istio\installazione.yaml -y
 
 # 4) Tutti gli altri oggetti (la prima volta il nodo scarica apache/kafka:4.3.0 da Docker Hub)
 kubectl apply -k k8s/
-kubectl apply -k k8s/istio/     # Sidecar, PeerAuthentication (mTLS STRICT), circuit breaker su ricette
+kubectl apply -k k8s/istio/     # Sidecar, PeerAuthentication (mTLS STRICT), circuit breaker su ricette, AuthorizationPolicy
 
 # 5) Attendere che i pod siano pronti
 kubectl wait -n ginvault --for=condition=Ready pod -l '!job-name' --timeout=180s   # tutti i pod, tranne quelli dei Job
@@ -795,7 +803,9 @@ eccezioni `ipBlock` né probe `exec` (verificato: nessun riavvio e pod sempre Re
 
 I servizi tra loro restano raggiungibili, come sulla rete `backend` di Compose:
 edizioni deve poter chiamare ricette. Il front-end non raggiunge il gateway, e
-non gli serve: le chiamate del browser arrivano al gateway dall'Ingress.
+non gli serve: le chiamate del browser arrivano al gateway dall'Ingress. Quali
+chiamate tra servizi sono permesse lo decidono, per identità, le
+AuthorizationPolicy di Istio (vedi [identità e AuthorizationPolicy](#istio-identità-e-authorizationpolicy)).
 
 ```powershell
 kubectl get networkpolicy -n ginvault
@@ -838,11 +848,11 @@ kubectl get pods -n ginvault
 Il gateway si fida di una **label**: chi può creare pod nel namespace può darsi
 `component: microservizio` e raggiungerlo. Lo stesso vale per qualsiasi
 NetworkPolicy basata su label. Con l'mTLS di Istio ogni sidecar ha anche un
-certificato, ma per ora tutti i pod usano la ServiceAccount `default` e quindi
-la stessa identità (vedi [mTLS](#istio-mtls-tra-i-microservizi)): per
-autorizzare per identità servirebbe una ServiceAccount per servizio.
+certificato con l'identità della sua ServiceAccount, una per servizio (vedi
+[Istio: identità e AuthorizationPolicy](#istio-identità-e-authorizationpolicy)): lì si autorizza
+per identità, non per label.
 
-Dashboard: **Service → Network Policies**.
+Dashboard: **Cluster → Network Policies**.
 
 ### Istio: istiod e i sidecar
 
@@ -930,8 +940,9 @@ accendono solo sul sidecar di edizioni.
   container effimero, `kubectl debug`) riceve `UNAUTHENTICATED` da magazzino,
   e il sidecar di magazzino conta la chiamata (`source_workload="produzione"`,
   `grpc_response_status="16"`);
-- WebSocket: dal pod di notifiche l'upgrade di `/avvisi` riceve `101` da Envoy
-  e poi la chiusura 4401 dell'applicazione;
+- WebSocket: dal pod del gateway (con le AuthorizationPolicy è l'unico che
+  può) l'upgrade di `/avvisi` riceve `101` da Envoy e poi la chiusura 4401
+  dell'applicazione;
 - Kafka: i consumer group di edizioni, produzione, pagamenti e notifiche con i
   loro membri; pagamenti → api.stripe.com attraverso Envoy.
 
@@ -969,7 +980,9 @@ Gli oggetti, in [`istio/peer-authentication.yaml`](istio/peer-authentication.yam
     richieste sarebbero rifiutate e `http://localhost` risponderebbe 502.
   - Sulla stessa porta i microservizi scaricano la JWKS del gateway, e arrivano
     comunque in mTLS.
-  - Chi altro può arrivarci in chiaro lo decidono le NetworkPolicy.
+  - Chi altro può arrivarci in chiaro lo decidono le NetworkPolicy. Le
+    AuthorizationPolicy accettano le richieste senza identità solo su questa
+    porta (vedi [identità e AuthorizationPolicy](#istio-identità-e-authorizationpolicy)).
 
 Una PeerAuthentication decide solo che cosa un sidecar accetta **in entrata**.
 In uscita ci pensa l'**auto mTLS**: il sidecar del client usa mTLS verso i pod
@@ -984,12 +997,12 @@ sidecar), TCP in chiaro verso gli altri. Per questo:
 
 **I certificati.** Li firma istiod, che fa da CA del mesh (`O=cluster.local`;
 la sua radice dura 10 anni), con l'identità SPIFFE della ServiceAccount del pod.
-Durano 24 ore e il sidecar li rinnova da solo, senza riavvii. Tutti i pod di
-ginvault usano la ServiceAccount `default`, quindi hanno tutti la stessa
-identità, `spiffe://cluster.local/ns/ginvault/sa/default`. L'mTLS cifra e
-garantisce che il client sia nel mesh, ma non distingue edizioni dal gateway.
-Con una ServiceAccount per servizio, una `AuthorizationPolicy` potrebbe dire
-"ricette accetta solo edizioni e il gateway".
+Durano 24 ore e il sidecar li rinnova da solo, senza riavvii. Ogni
+microservizio ha la sua ServiceAccount ([`serviceaccount.yaml`](serviceaccount.yaml)),
+quindi la sua identità: `spiffe://cluster.local/ns/ginvault/sa/edizioni`,
+`.../sa/gateway` e così via. L'mTLS cifra, garantisce che il client sia nel
+mesh e dice chi è (vedi
+[Istio: identità e AuthorizationPolicy](#istio-identità-e-authorizationpolicy)).
 
 **Come verificare che edizioni → ricette è cifrato.** Tre prove: la
 configurazione, le metriche del sidecar di ricette, i pacchetti sul filo.
@@ -1008,8 +1021,8 @@ istioctl proxy-config secret deploy/ricette -n ginvault   # "default" (il certif
 # I contatori ripartono da zero quando il pod si riavvia. Una riga "unknown none" è
 # di prima della PeerAuthentication: con STRICT il chiaro non arriva a una richiesta.
 kubectl exec -n ginvault deploy/ricette -c istio-proxy -- pilot-agent request GET stats/prometheus 2>$null | Select-String 'istio_requests_total\{reporter="destination"' | ForEach-Object { if ($_.Line -match 'source_workload="([^"]*)".*source_principal="([^"]*)".*response_code="([^"]*)".*connection_security_policy="([^"]*)"\} (\d+)') { '{0,-10} {1,-11} {2} {3} {4}' -f $Matches[1], $Matches[4], $Matches[3], $Matches[5], $Matches[2] } }
-#   edizioni   mutual_tls  200 6 spiffe://cluster.local/ns/ginvault/sa/default
-#   gateway    mutual_tls  200 2 spiffe://cluster.local/ns/ginvault/sa/default
+#   edizioni   mutual_tls  200 6 spiffe://cluster.local/ns/ginvault/sa/edizioni
+#   gateway    mutual_tls  200 2 spiffe://cluster.local/ns/ginvault/sa/gateway
 
 # I pacchetti: tcpdump in un container effimero nel pod di ricette. Con --profile=netadmin
 # può catturare; parte da solo e cattura per 60 s. Ogni container effimero vuole un nome
@@ -1229,6 +1242,184 @@ Dashboard:
   `virtualservices.networking.istio.io`, namespace `ginvault`;
 - **Workloads → Deployments → ricette**: 2/2 pod.
 
+### Istio: identità e AuthorizationPolicy
+
+Le NetworkPolicy decidono chi può aprire una connessione guardando le label e
+gli IP dei pod. Con l'mTLS di Istio ogni richiesta porta anche un'identità,
+quella del certificato del sidecar che chiama: l'ID SPIFFE della sua
+ServiceAccount. È l'identità che usano le `AuthorizationPolicy`.
+
+**Una ServiceAccount per servizio.** In
+[`serviceaccount.yaml`](serviceaccount.yaml) ce ne sono otto: gateway,
+frontend, edizioni, ricette, produzione, magazzino, pagamenti e notifiche.
+- Ogni Deployment sceglie la sua con `serviceAccountName`.
+- istiod firma il certificato del sidecar con
+  `spiffe://cluster.local/ns/ginvault/sa/<nome>`. Prima tutti i pod usavano la
+  ServiceAccount `default`, quindi avevano lo stesso certificato, e ricette non
+  distingueva edizioni dal gateway.
+- **`automountServiceAccountToken: false`**: nessun servizio chiama l'API di
+  Kubernetes, quindi nei container non c'è il token
+  (`/var/run/secrets/kubernetes.io/serviceaccount` non esiste). Il sidecar non
+  lo usa: per il certificato ha un suo token, nel volume `istio-token`
+  (audience `istio-ca`).
+- Database, Kafka e il Job dei topic restano sulla ServiceAccount `default`:
+  non hanno il sidecar, quindi nel mesh non hanno un'identità.
+
+```powershell
+kubectl get serviceaccount -n ginvault                 # default più le otto dei microservizi
+kubectl get pod -n ginvault -o custom-columns=POD:.metadata.name,SA:.spec.serviceAccountName
+kubectl exec -n ginvault deploy/edizioni -c edizioni -- ls /var/run/secrets/kubernetes.io/serviceaccount   # No such file or directory
+kubectl exec -n ginvault deploy/edizioni -c istio-proxy -- ls /var/run/secrets/tokens                     # istio-token
+```
+
+**L'identità di ogni pod, con istioctl.** `istioctl proxy-config secret`
+mostra il certificato che il sidecar presenta con l'mTLS. L'ID SPIFFE è nel
+*Subject Alternative Name*:
+
+```powershell
+Set-Alias istioctl "$HOME\istio\1.31.4\istioctl.exe"
+istioctl proxy-config secret deploy/edizioni -n ginvault    # "default" (il certificato, 24 ore) e "ROOTCA"
+
+# Per ogni pod dei microservizi: l'ID SPIFFE scritto nel suo certificato
+function Identita {
+  foreach ($s in 'gateway','frontend','edizioni','ricette','produzione','magazzino','pagamenti','notifiche') {
+    foreach ($p in (kubectl get pod -n ginvault -l app.kubernetes.io/name=$s -o jsonpath='{.items[*].metadata.name}').Split(' ')) {
+      $j = istioctl proxy-config secret $p -n ginvault -o json | ConvertFrom-Json
+      $b = ($j.dynamicActiveSecrets | Where-Object { $_.name -eq 'default' }).secret.tlsCertificate.certificateChain.inlineBytes
+      $pem = [Text.Encoding]::ASCII.GetString([Convert]::FromBase64String($b))
+      $c = New-Object Security.Cryptography.X509Certificates.X509Certificate2 (,[Convert]::FromBase64String(($pem -split '-----')[2]))
+      '{0,-28} {1}' -f $p, ($c.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.17' }).Format($false)
+    }
+  }
+}
+Identita
+#   gateway-7fb75dd9d-jsdhv      URL=spiffe://cluster.local/ns/ginvault/sa/gateway
+#   frontend-c64c6748f-mh7jq     URL=spiffe://cluster.local/ns/ginvault/sa/frontend
+#   edizioni-748d9ffdc8-4z6bf    URL=spiffe://cluster.local/ns/ginvault/sa/edizioni
+#   ricette-894dffccc-74lr6      URL=spiffe://cluster.local/ns/ginvault/sa/ricette
+#   ...
+```
+
+Dalla parte di chi riceve: le metriche del sidecar di ricette dicono chi ha
+chiamato, con quale identità (`source_principal`):
+
+```powershell
+kubectl exec -n ginvault deploy/edizioni -c edizioni -- wget -qO /dev/null -T 5 http://ricette:8082/health
+kubectl exec -n ginvault deploy/ricette -c istio-proxy -- pilot-agent request GET stats/prometheus 2>$null | Select-String 'istio_requests_total\{reporter="destination"' | ForEach-Object { if ($_.Line -match 'source_workload="([^"]*)".*source_principal="([^"]*)"') { '{0,-10} {1}' -f $Matches[1], $Matches[2] } }
+#   edizioni   spiffe://cluster.local/ns/ginvault/sa/edizioni
+```
+
+`kubectl exec deploy/ricette` sceglie uno dei due pod: se non c'è la riga,
+la richiesta è andata all'altro.
+
+**Le AuthorizationPolicy: deny-by-default.** In
+[`istio/authorization-policy.yaml`](istio/authorization-policy.yaml):
+- **`nega-tutto`**, senza regole e senza selector: vale per tutti i pod con il
+  sidecar del namespace e non permette niente. Un workload nuovo, o un pod di
+  prova, non riceve chiamate finché una policy non lo dice;
+- **`verso-<servizio>`**, una ALLOW per ogni servizio: chi può chiamarlo
+  (`principals`, l'identità senza `spiffe://`) e su quale porta (quella del
+  container, non del Service);
+- **la decisione** la prende il sidecar di chi è chiamato. Se almeno una
+  regola ALLOW corrisponde, la richiesta passa. Se no risponde subito
+  `403 RBAC: access denied` (per il gRPC `grpc-status 7`,
+  `PERMISSION_DENIED`), e l'applicazione non la vede.
+
+**Chi può chiamare chi:**
+
+| Chi è chiamato | Porta | Chi può chiamarlo | Per che cosa |
+|---|---|---|---|
+| frontend | 8080 | l'Ingress Controller, in chiaro e senza identità | le pagine |
+| gateway | 8080 | l'Ingress Controller, in chiaro e senza identità | API, login, logout, WebSocket |
+| gateway | 8080 | edizioni, ricette, produzione, magazzino, pagamenti, notifiche, solo `GET /.well-known/jwks.json` | le chiavi per verificare i JWT |
+| edizioni | 8081 | gateway | `/api/edizioni/**` |
+| ricette | 8082 | gateway, edizioni | `/api/ricette/**`; edizioni legge la formulazione e la segna usata |
+| produzione | 8083 | gateway | `/api/produzione/**` |
+| magazzino | 8084 | gateway | `/api/magazzino/**` |
+| magazzino | 9084 (gRPC) | produzione | `Giacenze`: disponibilità e riserva |
+| pagamenti | 8085 | gateway | `/api/pagamenti/**` |
+| notifiche | 8086 | gateway | `/api/notifiche/**` e il WebSocket degli avvisi |
+| tutto il resto | | nessuno | `nega-tutto`: 403 |
+| database, Kafka | | | senza sidecar: li proteggono le NetworkPolicy |
+
+Il resto passa da Kafka (gli eventi) o esce dal cluster (Stripe): sono
+chiamate in uscita, e le AuthorizationPolicy guardano solo quello che entra.
+
+**L'Ingress Controller, senza identità.** ingress-nginx non ha il sidecar:
+arriva in chiaro sulla 8080 di frontend e gateway, l'unica in `PERMISSIVE`
+(vedi [mTLS](#istio-mtls-tra-i-microservizi)).
+- Su frontend e gateway una regola accetta le richieste **senza principal**
+  (`notPrincipals: ["*"]`), solo sulla porta 8080.
+- Che lì arrivi l'Ingress Controller lo garantiscono le NetworkPolicy: il
+  front-end accetta solo `ingress-nginx`, il gateway anche i pod con la label
+  dei microservizi, per la JWKS.
+- Un pod con quella label ma senza sidecar può quindi arrivare al gateway in
+  chiaro. Ha lo stesso trattamento di un browser da internet: senza sessione e
+  senza JWT, 401. Più in là non va, perché i servizi accettano solo l'identità
+  del gateway e mai una richiesta senza identità. Lo stesso vale per il
+  container `istio-proxy`, il cui traffico non passa da Envoy: nel test delle
+  NetworkPolicy la sua JWKS risponde ancora.
+- Le alternative, scartate:
+  - **il sidecar nel controller ingress-nginx:** avrebbe un'identità e la 8080
+    tornerebbe `STRICT`. Ma il controller è un addon di Minikube, riapplicato a
+    ogni `minikube start`. Servono poi le annotazioni `service-upstream` e
+    `upstream-vhost` sull'Ingress, perché nginx chiami il Service e non i pod,
+    e un sidecar in più;
+  - **l'ingress gateway di Istio al posto di nginx:** un altro Deployment, cioè
+    memoria, e l'Ingress da riscrivere come Gateway e VirtualService;
+  - **una regola sugli IP** (`ipBlocks`): l'IP del controller cambia a ogni
+    riavvio.
+
+**Che cosa non passa dalle AuthorizationPolicy:**
+- **database e Kafka:** non hanno il sidecar. Li proteggono solo le
+  NetworkPolicy, per label e IP: ogni database accetta solo il suo servizio,
+  Kafka solo i pod con `ginvault/usa-kafka`;
+- **le probe di Kubernetes:** Istio le riscrive verso l'agente (porta 15020,
+  per esempio `/app-health/ricette/readyz`), che chiama l'applicazione da
+  `127.0.0.6` senza passare da Envoy;
+- **`kubectl exec` e `kubectl port-forward`:** entrano nel pod da localhost
+  (per esempio il `grpcurl` di [gRPC](#grpc-tra-produzione-e-magazzino));
+- **le chiamate in uscita:** le policy stanno sul sidecar di chi riceve.
+
+**NetworkPolicy e AuthorizationPolicy.** Due livelli, che si sommano:
+
+| | NetworkPolicy | AuthorizationPolicy di Istio |
+|---|---|---|
+| Livello | rete (L3/L4): IP e porte | applicazione (L7): identità, porta, metodo, percorso |
+| Chi la applica | il plugin di rete del nodo (kindnet) | il sidecar Envoy di chi riceve |
+| Di che cosa si fida | label e namespace dei pod, tradotti in IP | il certificato mTLS firmato da istiod (l'ID SPIFFE della ServiceAccount) |
+| Per chi vale | tutti i pod, anche senza sidecar (database, Kafka) | solo i pod con il sidecar |
+| Che cosa ferma | la connessione: chi chiama aspetta il timeout | la richiesta: subito `403 RBAC: access denied` |
+| Come la si aggira | dando a un pod qualsiasi la label giusta | solo da dentro un pod di quel servizio, con il suo certificato |
+| Qui | `networkpolicy-*.yaml` | `istio/authorization-policy.yaml` |
+
+Sulla porta gRPC di magazzino ci sono tutte e due:
+- un pod con la label di produzione ma un'altra identità passa la
+  NetworkPolicy, e riceve subito `grpc-status 7` dal sidecar;
+- un pod senza la label non apre nemmeno la connessione: dopo 30 s
+  `grpc-status 14`, `UNAVAILABLE`.
+
+Le prove sono in [`docs/demo-authz.md`](../docs/demo-authz.md).
+
+```powershell
+kubectl get authorizationpolicy -n ginvault                 # nega-tutto e le otto verso-<servizio>
+kubectl describe authorizationpolicy verso-ricette -n ginvault
+$r = kubectl get pod -n ginvault -l app.kubernetes.io/name=ricette -o jsonpath='{.items[0].metadata.name}'
+istioctl x authz check $r -n ginvault                       # nel sidecar: nega-tutto e verso-ricette
+# Una chiamata non prevista, da ricette a magazzino, con un container effimero con curl
+$c = "curl-$(Get-Random -Maximum 100000)"
+kubectl debug -n ginvault $r --image=curlimages/curl:8.11.1 --container=$c --quiet -- sleep 600 | Out-Null
+do { Start-Sleep -Seconds 1; kubectl exec -n ginvault $r -c $c -- true 2>$null } until ($LASTEXITCODE -eq 0)
+kubectl exec -n ginvault $r -c $c -- curl -s -w ' %{http_code}' http://magazzino:8084/health   # RBAC: access denied 403
+```
+
+Dashboard:
+- **Cluster → Service Accounts**, namespace `ginvault`; per ogni pod, il campo
+  *Service Account* in **Workloads → Pods**;
+- **Custom Resource Definitions → authorizationpolicies.security.istio.io**,
+  namespace `ginvault`: le nove policy;
+- **Cluster → Network Policies**: le NetworkPolicy, per confronto.
+
 ## Demo completa
 
 Dal cluster spento alla storia di Marco, tutta dal front-end. I comandi sono
@@ -1395,6 +1586,9 @@ kubectl scale deployment/edizioni -n ginvault --replicas=1
 **Istio**: sidecar, mTLS e circuit breaker con i guasti su Ricette, in
 [`docs/demo-istio.md`](../docs/demo-istio.md).
 
+**Identità e AuthorizationPolicy**: chi può chiamare chi, il 403 di Envoy, la
+label contro l'identità, in [`docs/demo-authz.md`](../docs/demo-authz.md).
+
 **Rolling update** con una nuova versione dell'immagine:
 
 ```powershell
@@ -1473,6 +1667,10 @@ $b64 = kubectl get secret edizioni-db -n ginvault -o jsonpath='{.data.POSTGRES_U
 | Nel test delle NetworkPolicy è tutto `APERTO` | La prova passa da Envoy, che accetta la connessione | `--labels=sidecar.istio.io/inject=false` su `kubectl run`, `-c istio-proxy` su `kubectl exec` |
 | Da un pod di prova `Connection reset by peer` verso un microservizio | Il pod non ha il sidecar e la PeerAuthentication è `STRICT`: il chiaro è rifiutato. È voluto | Per provare un servizio: `kubectl exec` nel container di un altro microservizio, o `kubectl port-forward` |
 | `http://localhost` risponde 502 dopo `apply -k k8s/istio/` | Manca la porta 8080 `PERMISSIVE` per frontend o gateway: l'Ingress non ha il sidecar | `kubectl get peerauthentication -n ginvault` (servono `frontend-da-ingress` e `gateway-da-ingress`) |
+| `403 RBAC: access denied` tra due servizi | La chiamata non è tra quelle previste, o il pod usa un'altra ServiceAccount | La tabella «chi può chiamare chi»; `istioctl x authz check <pod> -n ginvault`; `kubectl get pod <pod> -n ginvault -o jsonpath='{.spec.serviceAccountName}'` |
+| Un servizio nuovo riceve solo 403 | `nega-tutto`: nessuno può chiamarlo finché non ha la sua `verso-<servizio>` | Una ServiceAccount in `serviceaccount.yaml` e una ALLOW in `istio/authorization-policy.yaml` |
+| `http://localhost` risponde 403 `RBAC: access denied` | Manca la regola senza principal di `verso-frontend` o `verso-gateway` | `kubectl get authorizationpolicy -n ginvault` |
+| Dopo il login le API rispondono 401 | Il servizio non scarica la JWKS: il gateway gli risponde 403 | `verso-gateway` deve avere l'identità del servizio; la sua `serviceAccountName` |
 In PowerShell 5.1: `curl` è un alias di `Invoke-WebRequest`, usare `curl.exe`;
 negli argomenti di `kubectl exec` evitare le virgolette doppie annidate, che
 vanno perse.
@@ -1496,18 +1694,23 @@ vanno perse.
 - **Niente HTTPS**: Google accetta redirect `http://` solo verso `localhost`. Con
   un dominio vero servirebbe TLS sull'Ingress (es. cert-manager).
 - **NetworkPolicy sui database e sui punti d'ingresso** (front-end e gateway),
-  come le reti `<servizio>-db-net` e `frontend-net` di Compose. I servizi tra
-  loro non sono isolati. Un passo successivo è il "default deny" su tutto il
-  namespace, con regole esplicite (gateway → servizi, edizioni → ricette).
-  Le policy si fidano delle label.
-- **mTLS STRICT, ma un'identità sola**: tutti i pod usano la ServiceAccount
-  `default`, quindi i certificati dicono solo "questo pod è nel mesh di
-  ginvault". Il passo successivo è una ServiceAccount per servizio e delle
-  `AuthorizationPolicy` (ricette solo da edizioni e dal gateway, magazzino:9084
-  solo da produzione): autorizzazione per identità, non per label.
+  come le reti `<servizio>-db-net` e `frontend-net` di Compose. A livello di
+  rete i servizi tra loro non sono isolati: lo fanno le AuthorizationPolicy,
+  per identità. Le NetworkPolicy si fidano delle label.
+- **Database e Kafka fuori dal mesh**: senza sidecar non hanno né mTLS né
+  AuthorizationPolicy. Li proteggono le NetworkPolicy, più le password dei
+  database.
+- **AuthorizationPolicy per porta, non per percorso**: il gateway può chiamare
+  tutti i percorsi di un servizio, edizioni tutti quelli di ricette; i ruoli
+  dell'utente li controlla il JWT. Solo la JWKS è un percorso preciso. Le
+  regole sono per servizio: un pod di edizioni compromesso può fare quello che
+  fa edizioni.
 - **La porta 8080 di frontend e gateway accetta anche il chiaro**, perché
-  l'Ingress è nginx senza sidecar. Con l'ingress gateway di Istio, o con il
-  sidecar nel controller, anche quel tratto sarebbe mTLS.
+  l'Ingress è nginx senza sidecar, e le AuthorizationPolicy lì accettano le
+  richieste senza identità. Sul gateway può arrivarci in chiaro anche un pod
+  con la label dei microservizi, trattato come un browser. Con l'ingress
+  gateway di Istio, o con il sidecar nel controller, anche quel tratto sarebbe
+  mTLS, con un'identità.
 - **Circuit breaker solo verso Ricette, e deciso da ogni sidecar per sé.** La
   DestinationRule vale anche per il gateway, ma ogni Envoy conta i suoi errori:
   un pod escluso da edizioni può ricevere ancora le chiamate del gateway. Le

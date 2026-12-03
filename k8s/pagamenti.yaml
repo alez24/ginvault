@@ -68,6 +68,7 @@ spec:
         # entrare (networkpolicy-kafka.yaml)
         ginvault/usa-kafka: "true"
     spec:
+      serviceAccountName: pagamenti   # l'identità del pod nel mesh: serviceaccount.yaml
       enableServiceLinks: false
       containers:
         - name: pagamenti

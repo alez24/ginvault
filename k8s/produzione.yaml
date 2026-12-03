@@ -66,6 +66,7 @@ spec:
         # (networkpolicy-kafka.yaml), come la rete kafka-net di Compose
         ginvault/usa-kafka: "true"
     spec:
+      serviceAccountName: produzione   # l'identità del pod nel mesh: serviceaccount.yaml
       enableServiceLinks: false
       containers:
         - name: produzione

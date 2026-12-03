@@ -44,6 +44,7 @@ spec:
         app.kubernetes.io/component: frontend
         app.kubernetes.io/part-of: ginvault
     spec:
+      serviceAccountName: frontend   # l'identità del pod nel mesh: serviceaccount.yaml
       enableServiceLinks: false   # vedi edizioni-db.yaml
 
       # Sicurezza del pod: il kubelet rifiuta di avviare il container se
