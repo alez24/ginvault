@@ -50,8 +50,11 @@ invece un topic nuovo, con 1 partizione, che nessuno legge.
   pubblicati (prima `EdizioneCreata`, poi `TiraturaRidotta`). Magazzino usa la
   botanica, perché i suoi eventi riguardano le scorte di una botanica e non
   sempre un'edizione.
-- Fino a **3 istanze** dello stesso consumer group leggono in parallelo, una
-  per partizione: è il "consumer scalato" del piano.
+- Fino a **3 consumer** dello stesso gruppo leggono un topic in parallelo,
+  uno per partizione. È il "consumer scalato" del piano: su Kubernetes
+  Produzione ha due repliche con un consumer per topic ciascuna, e Notifiche
+  due repliche
+  ([`docs/demo-kafka-scalato.md`](demo-kafka-scalato.md)).
 - I messaggi restano nel topic **7 giorni** (default di Kafka). La fonte di
   verità è il database di ogni servizio, non Kafka.
 - `produzione.dlt` è il **dead letter topic** di Produzione: un topic solo per
@@ -631,7 +634,8 @@ e non parte mai per una prenotazione che non è stata salvata.
 
 Produzione legge `edizioni.eventi` e `magazzino.eventi` nel consumer group
 `produzione`, con due listener separati (uno per topic) e 3 consumer ciascuno,
-uno per partizione.
+uno per partizione. Su Kubernetes i pod sono due, con un consumer per topic
+ciascuno: le partizioni si dividono tra i pod.
 
 **Idempotenza.** Ogni messaggio si elabora in **una transazione** del database:
 

@@ -32,7 +32,7 @@ Il cluster con GinVault e Istio, come in
 ```powershell
 Set-Alias istioctl "$HOME\istio\1.31.4\istioctl.exe"   # per questa finestra
 kubectl get pods -n istio-system                        # istiod 1/1 Running
-kubectl get pods -n ginvault                            # 18 pod: 2/2 i servizi e il front-end, 1/1 i DB e kafka-0
+kubectl get pods -n ginvault                            # 19 pod: 2/2 i servizi e il front-end, 1/1 i DB e kafka-0
 kubectl get destinationrule,virtualservice,envoyfilter -n ginvault   # ricette e ricette; nessun EnvoyFilter
 ```
 
@@ -69,7 +69,7 @@ function Endpoint { istioctl proxy-config endpoint deploy/edizioni -n ginvault -
 ## 1. I sidecar e l'mTLS
 
 ```powershell
-istioctl proxy-status                                   # 11 sidecar sincronizzati con istiod
+istioctl proxy-status                                   # 12 sidecar sincronizzati con istiod
 kubectl get pod -n ginvault $e -o jsonpath='{.spec.initContainers[*].name}'   # istio-init istio-proxy
 $r = kubectl get pod -n ginvault -l app.kubernetes.io/name=ricette -o jsonpath='{.items[0].metadata.name}'
 istioctl x describe pod $r -n ginvault                  # "Workload mTLS mode: STRICT"

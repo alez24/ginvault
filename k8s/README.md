@@ -12,6 +12,8 @@ un retry e il circuit breaker: vedi [circuit breaker](#istio-circuit-breaker-su-
 Ogni microservizio ha la sua identità (una ServiceAccount), e le
 AuthorizationPolicy di Istio permettono solo le chiamate previste: vedi
 [identità e AuthorizationPolicy](#istio-identità-e-authorizationpolicy).
+Produzione ha due repliche, che si dividono le partizioni dei suoi topic
+Kafka: vedi [consumer di produzione](#consumer-di-produzione).
 
 ```
 browser
@@ -95,7 +97,7 @@ proxy di Vite.
 | `magazzino-db.yaml` | PersistentVolumeClaim, Deployment, Service |
 | `magazzino.yaml` | ConfigMap, Deployment, Service (porte `http` 8084 e `grpc` 9084) |
 | `produzione-db.yaml` | PersistentVolumeClaim, Deployment, Service |
-| `produzione.yaml` | ConfigMap, Deployment, Service |
+| `produzione.yaml` | ConfigMap, Deployment (2 repliche, un consumer Kafka per topic in ogni pod), Service |
 | `pagamenti-db.yaml` | PersistentVolumeClaim, Deployment, Service |
 | `pagamenti.yaml` | ConfigMap, Deployment, Service (la chiave di Stripe dal Secret `pagamenti-stripe`) |
 | `notifiche-db.yaml` | PersistentVolumeClaim, Deployment, Service |
@@ -528,12 +530,37 @@ Verificato su Minikube con una riga di prova su un topic usa e getta:
 ### Consumer di produzione
 
 Produzione legge `edizioni.eventi` e `magazzino.eventi` nel consumer group
-`produzione`: due listener (uno per topic) con 3 consumer ciascuno, uno per
-partizione. I messaggi che non riesce a elaborare vanno in `produzione.dlt`
+`produzione`, con due listener, uno per topic. I messaggi che non riesce a
+elaborare vanno in `produzione.dlt`
 ([`docs/eventi.md`](../docs/eventi.md#consumer-idempotenza-retry-e-dead-letter)).
 
+**Il consumer scalato.** Su Kubernetes Produzione ha **due repliche**, con un
+consumer per topic in ogni pod (`SPRING_KAFKA_LISTENER_CONCURRENCY: "1"` nella
+ConfigMap; in `application.yml`, per Compose, sono 3).
+- **Le partizioni si dividono:** delle 3 partizioni di ogni topic, due le
+  legge un pod e una l'altro. Ogni messaggio lo legge un pod solo.
+- **La chiave sceglie la partizione:** le consegne di una botanica, e quindi
+  di un'edizione, finiscono nella stessa partizione e le legge un consumer
+  solo, in ordine.
+- **Se un pod se ne va,** Kafka dà le sue partizioni all'altro (in meno di un
+  secondo, se il pod esce in ordine), che riparte dall'ultimo offset salvato.
+- **Con 3 consumer per pod** il secondo pod resterebbe fermo: in un gruppo una
+  partizione la legge un consumer solo, quindi più di 3 consumer per topic non
+  servono.
+- **Due repliche sono sicure:**
+  - il publisher dell'outbox lavora una replica alla volta (blocco advisory di
+    PostgreSQL), e un test lo prova con due publisher insieme;
+  - i consumer sono idempotenti;
+  - il piano ha una versione (`@Version`).
+
+  Edizioni resta a una replica: ha la SAGA del pagamento, le scadenze delle
+  prenotazioni e l'outbox, e il rischio di scalarla non vale.
+
+La demo, con Notifiche, il ribilanciamento e l'ordine delle consegne, è in
+[`docs/demo-kafka-scalato.md`](../docs/demo-kafka-scalato.md).
+
 ```powershell
-# Chi legge cosa: 6 righe, una per partizione, con offset e lag
+# Chi legge cosa: 6 righe, una per partizione, con il pod (HOST è il suo IP), offset e lag
 kubectl exec -n ginvault kafka-0 -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group produzione
 # Il dead letter topic: 3 partizioni come gli altri
 kubectl exec -n ginvault kafka-0 -- /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic produzione.dlt
@@ -550,8 +577,10 @@ Come magazzino, la readiness di produzione non dipende da Kafka: con Kafka
 spento i piani si leggono lo stesso, e quando torna i consumer riprendono
 dall'ultimo offset salvato.
 
-Dashboard: **Workloads → Deployments → produzione** (i log con le partizioni
-assegnate) e **Config and Storage → Config Maps → produzione-config**.
+Dashboard: **Workloads → Deployments → produzione** (`2/2` pod),
+**Workloads → Pods →** un pod di produzione, i log (`partitions assigned`) e
+**Config and Storage → Config Maps → produzione-config**
+(`SPRING_KAFKA_LISTENER_CONCURRENCY`).
 
 ### Consumer di edizioni
 
@@ -910,7 +939,7 @@ in poi solo in mTLS.
 ```powershell
 istioctl version                                  # client, control plane e data plane 1.31.4
 kubectl get pods -n istio-system                  # istiod 1/1 Running
-istioctl proxy-status                             # gli 11 sidecar, sincronizzati con istiod
+istioctl proxy-status                             # i 12 sidecar, sincronizzati con istiod
 kubectl get pods -n ginvault                      # 2/2 i microservizi e il front-end, 1/1 DB e Kafka
 kubectl get pod -n ginvault -l app.kubernetes.io/name=edizioni -o jsonpath='{.items[0].spec.initContainers[*].name}'          # istio-init istio-proxy
 kubectl get pod -n ginvault -l app.kubernetes.io/name=gateway -o jsonpath='{.items[0].spec.containers[0].readinessProbe.httpGet}'  # porta 15020
@@ -1574,14 +1603,19 @@ kubectl get endpointslice -n ginvault -l kubernetes.io/service-name=edizioni
 kubectl scale deployment/edizioni-db -n ginvault --replicas=1
 ```
 
-**Scalabilità**: edizioni è stateless, il Service distribuisce tra due pod.
-Il gateway no, finché sessione e chiave stanno in memoria.
+**Scalabilità**: produzione ha due repliche. Il Service distribuisce le
+richieste tra i due pod, e Kafka le partizioni dei suoi topic. Edizioni no: ha
+la SAGA, le scadenze delle prenotazioni e l'outbox. Il gateway nemmeno, finché
+sessione e chiave stanno in memoria.
 
 ```powershell
-kubectl scale deployment/edizioni -n ginvault --replicas=2
-kubectl get endpointslice -n ginvault -l kubernetes.io/service-name=edizioni   # due IP
-kubectl scale deployment/edizioni -n ginvault --replicas=1
+kubectl get endpointslice -n ginvault -l kubernetes.io/service-name=produzione   # due IP
+kubectl exec -n ginvault kafka-0 -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group produzione   # due HOST
 ```
+
+**Consumer Kafka scalato**: le partizioni divise tra i pod di notifiche e di
+produzione, il ribilanciamento quando un pod se ne va, l'ordine delle consegne,
+in [`docs/demo-kafka-scalato.md`](../docs/demo-kafka-scalato.md).
 
 **Istio**: sidecar, mTLS e circuit breaker con i guasti su Ricette, in
 [`docs/demo-istio.md`](../docs/demo-istio.md).
@@ -1664,6 +1698,7 @@ $b64 = kubectl get secret edizioni-db -n ginvault -o jsonpath='{.data.POSTGRES_U
 | Un microservizio `1/1` invece di `2/2` | Il pod è nato prima di Istio, o il namespace non ha la label | `kubectl get ns ginvault --show-labels`; `kubectl rollout restart deployment/<nome> -n ginvault` |
 | Un database o `kafka-0` `2/2` | Manca `sidecar.istio.io/inject: "false"` nel template del pod | Aggiungerla nel template: il pod si ricrea senza sidecar |
 | Un pod resta `1/2` | Il sidecar non è pronto (istiod spento?) | `kubectl get pods -n istio-system`; `kubectl logs -n ginvault <pod> -c istio-proxy` |
+| Un pod di produzione non ha partizioni nel gruppo `produzione` | I pod hanno ancora 3 consumer per topic: la ConfigMap è cambiata, ma i pod non sono ripartiti | `kubectl rollout restart deployment/produzione -n ginvault`; nel log `partitions assigned` |
 | Nel test delle NetworkPolicy è tutto `APERTO` | La prova passa da Envoy, che accetta la connessione | `--labels=sidecar.istio.io/inject=false` su `kubectl run`, `-c istio-proxy` su `kubectl exec` |
 | Da un pod di prova `Connection reset by peer` verso un microservizio | Il pod non ha il sidecar e la PeerAuthentication è `STRICT`: il chiaro è rifiutato. È voluto | Per provare un servizio: `kubectl exec` nel container di un altro microservizio, o `kubectl port-forward` |
 | `http://localhost` risponde 502 dopo `apply -k k8s/istio/` | Manca la porta 8080 `PERMISSIVE` per frontend o gateway: l'Ingress non ha il sidecar | `kubectl get peerauthentication -n ginvault` (servono `frontend-da-ingress` e `gateway-da-ingress`) |
@@ -1743,6 +1778,13 @@ vanno perse.
 - **Sidecar con un limite di memoria basso** (256Mi, un thread): il nodo
   dichiara la memoria della VM di Docker Desktop, non gli 8 GiB del container
   minikube, quindi lo scheduler non ci protegge.
+- **Consumer scalato solo per Produzione, e su un nodo solo.** Le due repliche
+  stanno sullo stesso nodo di Minikube: dividono il lavoro e sopravvivono a un
+  pod che cade, non a un nodo che cade. Al massimo 3 consumer per topic, quante
+  sono le partizioni. Il ribilanciamento ferma per un attimo tutti i consumer
+  del gruppo (l'assegnazione di default, `RangeAssignor`); con
+  `CooperativeStickyAssignor` si sposterebbero solo le partizioni che cambiano
+  pod.
 - **Kafka a un nodo**: niente repliche dei messaggi (replication factor 1) e un
   quorum KRaft di un solo controller. Se `kafka-0` si ferma, gli eventi aspettano
   nell'outbox dei servizi (dal passo 2) finché non torna. In un cluster vero: 3

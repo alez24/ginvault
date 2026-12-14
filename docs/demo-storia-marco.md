@@ -26,7 +26,7 @@ REST una per una.
   nel `.env` da cui `k8s/crea-secret.ps1` ha creato il Secret `gateway-segreti`.
 
 ```powershell
-kubectl get pods -n ginvault          # 18 pod Running: 2/2 i servizi e il front-end (2 frontend, 2 ricette, 2 notifiche), 1/1 i DB e kafka-0
+kubectl get pods -n ginvault          # 19 pod Running: 2/2 i servizi e il front-end (2 frontend, 2 ricette, 2 produzione, 2 notifiche), 1/1 i DB e kafka-0
 curl.exe -i http://localhost/api/ricette/health
 ```
 

@@ -66,7 +66,7 @@ in [`grpc.md`](grpc.md).
 Controlli prima di cominciare:
 
 ```powershell
-kubectl get pods -n ginvault        # 18 pod Running: 2/2 i servizi e il front-end (2 frontend, 2 ricette, 2 notifiche), 1/1 i DB e kafka-0; il Job kafka-topic Completed
+kubectl get pods -n ginvault        # 19 pod Running: 2/2 i servizi e il front-end (2 frontend, 2 ricette, 2 produzione, 2 notifiche), 1/1 i DB e kafka-0; il Job kafka-topic Completed
 curl.exe -s http://localhost/api/magazzino/health     # {"status":"UP"}: la route del gateway verso magazzino
 curl.exe -s http://localhost/api/produzione/health    # {"status":"UP"}: la route verso produzione
 curl.exe -s -o NUL -w '%{http_code}' http://localhost/api/magazzino/ordini   # 401: senza login niente dati

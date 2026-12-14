@@ -80,7 +80,8 @@ spring:
       # e lo scarta evento_elaborato)
       ack-mode: record
       # 3 consumer per topic, uno per partizione: i tentativi su una partizione
-      # non fermano le altre due
+      # non fermano le altre due. Su Kubernetes i pod sono 2, con 1 consumer
+      # per topic ciascuno (SPRING_KAFKA_LISTENER_CONCURRENCY in k8s/produzione.yaml)
       concurrency: 3
 
   security:

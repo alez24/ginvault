@@ -51,9 +51,10 @@ data:
 ---
 # -----------------------------------------------------------------------------
 # 2) Deployment. Edizioni non ha stato in memoria (niente sessioni: ogni
-#    richiesta porta il suo JWT), quindi si potrebbe scalare a più repliche:
-#        kubectl scale deployment/edizioni -n ginvault --replicas=2
-#    e il Service distribuirebbe le richieste tra i pod.
+#    richiesta porta il suo JWT), ma resta a UNA replica: ha la SAGA del
+#    pagamento, il job che annulla le prenotazioni scadute e l'outbox, e il
+#    rischio di scalarla non vale. Il servizio scalato è produzione
+#    (produzione.yaml, docs/demo-kafka-scalato.md).
 #
 #    Strategia di aggiornamento: RollingUpdate (default). Con 1 replica prima
 #    parte il pod nuovo, e il vecchio viene spento solo quando il nuovo è Ready:
