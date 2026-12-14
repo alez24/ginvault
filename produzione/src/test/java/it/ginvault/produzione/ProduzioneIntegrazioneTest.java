@@ -16,11 +16,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import it.ginvault.produzione.infrastruttura.eventi.PubblicatoreOutbox;
 import it.ginvault.produzione.sicurezza.GatewayDiProva;
 
 import org.apache.kafka.clients.admin.Admin;
@@ -30,6 +36,7 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.Header;
@@ -51,6 +58,8 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.kafka.KafkaContainer;
 
@@ -64,7 +73,9 @@ import org.testcontainers.kafka.KafkaContainer;
  *  - IDEMPOTENZA: lo stesso evento rimandato non ricalcola due volte;
  *  - RETRY: una consegna arrivata prima della sua edizione passa al nuovo tentativo;
  *  - DEAD LETTER: un messaggio illeggibile ci va subito, una consegna per
- *    un'edizione che non esiste dopo i tentativi.
+ *    un'edizione che non esiste dopo i tentativi;
+ *  - DUE REPLICHE: due publisher dell'outbox nello stesso momento mandano
+ *    ogni evento una volta sola, e in ordine (il blocco advisory).
  *
  * Tentativi più rapidi che in produzione: 4, a 200, 400, 800, 800 ms.
  */
@@ -152,6 +163,12 @@ class ProduzioneIntegrazioneTest {
 
     @Autowired
     private KafkaListenerEndpointRegistry listener;
+
+    @Autowired
+    private PubblicatoreOutbox pubblicatore;
+
+    @Autowired
+    private PlatformTransactionManager transazioni;
 
     /** Prima di ogni test i consumer devono avere le loro 3 partizioni, se no i messaggi aspettano. */
     @BeforeEach
@@ -291,6 +308,54 @@ class ProduzioneIntegrazioneTest {
         assertThat(testo(morto, "kafka_dlt-exception-message")).contains(sconosciuta.toString());
     }
 
+    // ---------------------------------------------------------------- due repliche
+
+    /**
+     * Con due repliche di Produzione due publisher leggono la stessa tabella
+     * outbox. Qui partono insieme, ognuno nel suo thread e nella sua
+     * transazione, come due pod (il blocco advisory è del database, non
+     * della JVM); c'è anche il publisher schedulato, un terzo concorrente.
+     * Senza il blocco tutti e due leggerebbero le stesse righe, non ancora
+     * segnate, e le manderebbero due volte.
+     */
+    @Test
+    void dueReplicheInsiemeMandanoOgniEventoDellOutboxUnaVoltaSolaEInOrdine() throws Exception {
+        // 40 eventi con la stessa chiave, scritti in una transazione: compaiono tutti insieme
+        String chiave = "prova-repliche-" + UUID.randomUUID();
+        List<UUID> scritti = new ArrayList<>();
+        new TransactionTemplate(transazioni).executeWithoutResult(stato -> {
+            for (int i = 0; i < 40; i++) {
+                UUID eventId = UUID.randomUUID();
+                jdbc.update("insert into outbox (event_id, topic, chiave, tipo, messaggio, creato_il, tentativi)"
+                        + " values (?, ?, ?, 'ProvaRepliche', ?, now(), 0)", eventId, PRODUZIONE, chiave,
+                        "{\"eventId\":\"" + eventId + "\",\"tipo\":\"ProvaRepliche\",\"payload\":{\"n\":" + i + "}}");
+                scritti.add(eventId);
+            }
+        });
+
+        ExecutorService repliche = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch via = new CountDownLatch(1);
+            List<Future<?>> giri = List.of(
+                    repliche.submit(() -> { via.await(); pubblicatore.pubblica(); return null; }),
+                    repliche.submit(() -> { via.await(); pubblicatore.pubblica(); return null; }));
+            via.countDown();
+            for (Future<?> giro : giri) {
+                giro.get(ENTRO.toSeconds(), TimeUnit.SECONDS);
+            }
+        } finally {
+            repliche.shutdownNow();
+        }
+        await().atMost(ENTRO).until(() -> jdbc.queryForObject(
+                "select count(*) from outbox where chiave = ? and pubblicato_il is null", Integer.class, chiave) == 0);
+
+        List<UUID> letti = leggiFinoAllaFine(PRODUZIONE).stream()
+                .filter(letto -> chiave.equals(letto.key()))
+                .map(this::eventId)
+                .toList();
+        assertThat(letti).containsExactlyElementsOf(scritti);
+    }
+
     // ---------------------------------------------------------------- aiuti: messaggi
 
     /** Un piano per una nuova edizione d'estate (12 kg di lavanda, 20 g, 600 bottiglie), già creato. */
@@ -397,6 +462,39 @@ class ProduzioneIntegrazioneTest {
             });
         }
         return trovati;
+    }
+
+    /**
+     * Tutti i messaggi di un topic, dal primo fino a quelli già scritti adesso
+     * (gli offset di fine di ogni partizione), nell'ordine di ogni partizione.
+     */
+    private List<ConsumerRecord<String, String>> leggiFinoAllaFine(String topic) {
+        Map<String, Object> configurazione = new HashMap<>(Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers(),
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class));
+        List<ConsumerRecord<String, String>> letti = new ArrayList<>();
+        try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(configurazione)) {
+            List<TopicPartition> partizioni = consumer.partitionsFor(topic).stream()
+                    .map((PartitionInfo info) -> new TopicPartition(topic, info.partition()))
+                    .toList();
+            consumer.assign(partizioni);
+            consumer.seekToBeginning(partizioni);
+            Map<TopicPartition, Long> fine = consumer.endOffsets(partizioni);
+            await().atMost(ENTRO).pollInSameThread().until(() -> {
+                consumer.poll(Duration.ofMillis(500)).forEach(letti::add);
+                return partizioni.stream().allMatch(partizione -> consumer.position(partizione) >= fine.get(partizione));
+            });
+        }
+        return letti;
+    }
+
+    private UUID eventId(ConsumerRecord<String, String> messaggio) {
+        try {
+            return UUID.fromString(json.readTree(messaggio.value()).path("eventId").asText());
+        } catch (Exception errore) {
+            throw new IllegalStateException("Messaggio senza eventId: " + messaggio.value(), errore);
+        }
     }
 
     private static String testo(ConsumerRecord<String, String> messaggio, String header) {

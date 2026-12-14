@@ -4,7 +4,7 @@
 #
 # Stessi tre oggetti di edizioni.yaml (lì sono spiegati in dettaglio):
 #   1) ConfigMap   -> configurazione non segreta, come variabili d'ambiente
-#   2) Deployment  -> il pod con il container ginvault/produzione:0.4
+#   2) Deployment  -> 2 pod con il container ginvault/produzione:0.4
 #   3) Service     -> nome DNS stabile "produzione": lo usa il gateway
 #                     (/api/produzione/**, PRODUZIONE_URI in gateway.yaml)
 #
@@ -12,6 +12,19 @@
 # (ConsegnaRegistrata -> resa ricalcolata) nel consumer group "produzione";
 # pubblica ResaRicalcolata su produzione.eventi con la transactional outbox e
 # i messaggi che non riesce a elaborare su produzione.dlt (docs/eventi.md).
+#
+# IL CONSUMER SCALATO (il plus del piano, docs/demo-kafka-scalato.md):
+# 2 repliche con 1 consumer per topic ciascuna, e 3 partizioni per topic.
+# Kafka divide le partizioni tra i due pod (2 a uno, 1 all'altro); se un pod
+# se ne va, l'altro le prende tutte e 3. La chiave del messaggio sceglie la
+# partizione: gli eventi con la stessa chiave li legge un pod solo, in ordine.
+# Due repliche sono sicure perché:
+#   - il publisher dell'outbox lavora una replica alla volta (blocco advisory
+#     di PostgreSQL, PubblicatoreOutbox; il test con due publisher insieme è
+#     in ProduzioneIntegrazioneTest);
+#   - i consumer sono idempotenti (evento_elaborato): un messaggio riletto dopo
+#     un ribilanciamento si scarta;
+#   - due modifiche allo stesso piano non si sovrascrivono (@Version).
 #
 # Chiama il servizio gRPC Giacenze di magazzino (magazzino:9084, deadline 2 s)
 # quando Marco integra un lotto: è l'unico pod che la NetworkPolicy
@@ -40,6 +53,10 @@ data:
   # Kafka invece NO: con Kafka giù i piani si leggono lo stesso, i consumer
   # si ricollegano da soli e ResaRicalcolata aspetta nell'outbox.
   MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: readinessState,db
+  # 1 consumer per topic in ogni pod (in application.yml sono 3, per Compose,
+  # dove c'è un container solo). Con 2 pod e 3 partizioni uno ne legge 2,
+  # l'altro 1; con 3 consumer per pod il secondo pod resterebbe fermo.
+  SPRING_KAFKA_LISTENER_CONCURRENCY: "1"
 
 ---
 apiVersion: apps/v1
@@ -51,7 +68,9 @@ metadata:
     app.kubernetes.io/component: microservizio
     app.kubernetes.io/part-of: ginvault
 spec:
-  replicas: 1
+  # 2 repliche: si dividono le partizioni di edizioni.eventi e magazzino.eventi
+  # (vedi in cima). Il Service distribuisce tra le due anche le chiamate REST.
+  replicas: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: produzione

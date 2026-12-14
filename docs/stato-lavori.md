@@ -1,13 +1,21 @@
 # GinVault: stato dei lavori
 
-Aggiornato al 3 dicembre 2026. Tutto quello che è stato fatto finora, in ordine,
+Aggiornato al 14 dicembre 2026. Tutto quello che è stato fatto finora, in ordine,
 e il punto esatto in cui siamo arrivati.
 
 ## In breve: dove siamo
 
-- **Branch:** `stato-lavori-pr8`, creato il 3 dicembre da `main` aggiornato
-  (`18e7fc0`, il merge della PR #8), solo per questo file. Il lavoro è tutto
-  in `main`.
+- **Branch:** `kafka-scalato`, creato il 14 dicembre da `main` aggiornato
+  (`35db3d1`, il merge della PR #9).
+- **Plus 2, il consumer Kafka scalato, fatto sul cluster e nei file** (vedi
+  [Plus 2: il consumer Kafka scalato](#plus-2-il-consumer-kafka-scalato)):
+  Produzione a 2 repliche con un consumer per topic, il test del publisher
+  dell'outbox con due repliche, `docs/demo-kafka-scalato.md`. L'utente ha
+  chiesto di andare avanti senza fermarsi e di fare alla fine un commit
+  unico, «Consumer Kafka scalato», sul branch `kafka-scalato`, con push, la
+  PR #10 verso `main` e il merge commit, come le altre.
+- **PR #9** (`4096060`, merge `35db3d1`, 14 dicembre): questo file dopo la PR
+  #8. Il branch `stato-lavori-pr8` c'è ancora, in locale e su GitHub.
 - **Identità e AuthorizationPolicy finite e unite in `main`:** i 4 passi
   (vedi [Identità e AuthorizationPolicy](#identità-e-authorizationpolicy)) in
   un commit unico, `739c914`. È nella **PR #8**, unita il 3 dicembre con il
@@ -35,8 +43,8 @@ e il punto esatto in cui siamo arrivati.
   attive: funzionano. La chiave Stripe è nel Secret `pagamenti-stripe`
   (controllato il 12 novembre, senza leggerne il valore).
 - Sul cluster girano `frontend:0.4`, `gateway:0.3`, `edizioni:0.7`,
-  `ricette:0.2` (2 repliche), `magazzino:0.3`, `produzione:0.4`,
-  `pagamenti:0.1` e `notifiche:0.1` (2 repliche), con Istio 1.31.4 (istiod, i
+  `ricette:0.2` (2 repliche), `magazzino:0.3`, `produzione:0.4` (2 repliche),
+  `pagamenti:0.1` e `notifiche:0.1` (2 repliche): 19 pod, con Istio 1.31.4 (istiod, i
   sidecar nei microservizi e nel front-end, mTLS STRICT tra i sidecar, circuit
   breaker su edizioni → ricette). Ogni microservizio ha la sua ServiceAccount,
   e le AuthorizationPolicy permettono solo le chiamate previste.
@@ -72,11 +80,12 @@ e il punto esatto in cui siamo arrivati.
 | `7f359c1` (PR #7) | 13 nov | **Istio e circuit breaker**: i 4 passi (vedi sotto) |
 | `ced8654` (PR #7) | 13 nov | **Edizioni: i 502, 503 e 504 di Istio diventano «Ricette non disponibile»** (edizioni 0.7, vedi sotto) |
 | `739c914` (PR #8) | 3 dic | **Identità e AuthorizationPolicy**: una ServiceAccount per servizio, deny-by-default con una ALLOW per servizio, `docs/demo-authz.md` (vedi sotto) |
+| `4096060` (PR #9) | 14 dic | Stato dei lavori dopo l'unione della PR #8 |
 
-Le PR dalla #1 alla #8 sono unite in `main` con merge commit: quello della PR
+Le PR dalla #1 alla #9 sono unite in `main` con merge commit: quello della PR
 #4 è `3d00b6f`, quello della PR #5 è `7af367a`, quello della PR #6 è `1d63dad`
 (12 novembre), quello della PR #7 è `3b592e5` e quello della PR #8 è
-`18e7fc0` (3 dicembre).
+`18e7fc0` (3 dicembre), quello della PR #9 è `35db3d1` (14 dicembre).
 
 ## Istio e circuit breaker
 
@@ -443,6 +452,124 @@ Secondo commit della PR #7, su richiesta dell'utente del 13 novembre.
   - dall'Ingress `/`, `/soci` e i sei `/health` 200, un'API 401.
 - **Non verificato sul cluster:** il nuovo testo con un guasto vero, perché
   serve la POST di Marco con il login. Lo coprono i test.
+
+## Plus 2: il consumer Kafka scalato
+
+Richiesta del 14 dicembre, con le scelte dell'utente:
+- **Edizioni non si scala:** ha la SAGA e l'outbox, il rischio non vale.
+- **Produzione a 2 repliche,** 1 consumer per pod e 3 partizioni.
+- **Prima** verificare che il publisher dell'outbox di Produzione sia sicuro
+  con 2 repliche; se non lo è, sistemarlo con un test.
+- **`docs/demo-kafka-scalato.md`** con due esempi:
+  - Notifiche, le partizioni divise tra i due pod;
+  - Produzione: le partizioni divise, un pod cancellato e il
+    ribilanciamento senza perdere messaggi, le consegne della stessa
+    edizione in ordine grazie alla chiave.
+- **Comandi PowerShell e dashboard;** README e stato dei lavori; commit, PR e
+  merge alla fine.
+
+| # | Passo | Stato |
+|---|---|---|
+| 0 | Commit di questo file dopo la PR #8, PR #9 unita con merge commit | ✅ `4096060`, merge `35db3d1` |
+| 1 | Il publisher dell'outbox con 2 repliche: verifica e test | ✅ PR #10 |
+| 2 | Produzione a 2 repliche, 1 consumer per topic in ogni pod | ✅ PR #10 |
+| 3 | `docs/demo-kafka-scalato.md`, provata sul cluster | ✅ PR #10 |
+| 4 | README, `docs/eventi.md`, le altre demo, questo file | ✅ PR #10 |
+
+### Il publisher dell'outbox con due repliche
+
+- **Era già sicuro.** `PubblicatoreOutbox` fa ogni giro in una transazione
+  con `pg_try_advisory_xact_lock`: con due repliche ne lavora una sola, e
+  l'altra salta il giro. PostgreSQL libera il blocco dopo che il commit è
+  visibile. In READ COMMITTED la replica successiva legge l'outbox con uno
+  snapshot preso dopo aver ottenuto il blocco: vede le righe già segnate e
+  non le rimanda.
+- **Mancava un test che lo provasse.** Ora c'è, in `ProduzioneIntegrazioneTest`:
+  `dueReplicheInsiemeMandanoOgniEventoDellOutboxUnaVoltaSolaEInOrdine`.
+  - 40 righe di outbox con la stessa chiave, scritte in una transazione;
+  - due thread chiamano `pubblica()` nello stesso istante, ognuno nella sua
+    transazione, come due pod;
+  - c'è anche il publisher schedulato, un terzo concorrente;
+  - poi si legge `produzione.eventi` fino alla fine: i 40 eventi ci sono
+    una volta sola, nell'ordine in cui sono stati scritti.
+- **La controprova:** con il blocco tolto per un momento
+  (`if (false && ...)`), lo stesso test fallisce, «some elements were not
+  expected»: eventi mandati due volte. Poi il file è tornato com'era.
+- **Test:** produzione 68 su 68 (erano 67).
+- Il resto, già a posto:
+  - i consumer sono idempotenti (`evento_elaborato`, `event_id` chiave
+    primaria);
+  - il piano ha `@Version`;
+  - le policy guardano la label e la ServiceAccount, non il pod.
+
+### Produzione a due repliche
+
+- **`k8s/produzione.yaml`:** `replicas: 2` e, nella ConfigMap,
+  `SPRING_KAFKA_LISTENER_CONCURRENCY: "1"`. In `application.yml` restano 3
+  consumer, per Compose; c'è solo un commento in più, l'immagine resta
+  `produzione:0.4`.
+- **Perché 1 consumer per pod:** con 3 per pod e 3 partizioni il secondo pod
+  resterebbe senza partizioni.
+- **Applicato** con `kubectl apply -n ginvault -f k8s/produzione.yaml` (non
+  `-k`, per non far ripartire il Job `kafka-topic`), poi
+  `kubectl rollout restart`: il pod vecchio aveva ancora 3 consumer.
+- **Memoria:** da 4,85 a 5,48 GiB su 8.
+- **`k8s/edizioni.yaml`, solo un commento:** diceva che edizioni si potrebbe
+  scalare; ora dice perché resta a una replica. Oltre alla SAGA e
+  all'outbox, ha il job `ScadenzaPrenotazioni`, che con due repliche
+  girerebbe in tutti e due i pod. Per lo stesso motivo la demo
+  «Scalabilità» di `k8s/README.md` ora usa produzione.
+
+### La demo, provata sul cluster (14 dicembre)
+
+- **Notifiche:** 6 partizioni, 3 a pod; nel log di ognuno
+  `Nel gruppo "notifiche": ...`.
+- **Produzione:** per topic 2 partizioni a un pod, 1 all'altro.
+- **La chiave:** 5 consegne di lavanda, tutte su `magazzino.eventi-1`,
+  offset di fila, stesso pod, nel piano nello stesso ordine.
+- **Il ribilanciamento:**
+  - 20 consegne, una ogni 1,5 s circa;
+  - dopo la sesta, cancellato il pod che legge la partizione 1;
+  - in 0,1-0,4 s il pod rimasto ha preso le 3 partizioni;
+  - il pod nuovo è entrato nel gruppo dopo 10-20 s;
+  - nel piano 20 consegne su 20, nessuna doppia, nello stesso ordine;
+  - lag 0, niente in `produzione.dlt`.
+
+  Provato due volte. Nel primo giro la partizione di lavanda è rimasta al
+  pod vecchio, nel secondo è passata al nuovo: l'ordine è restato in tutti e
+  due.
+- **Tutta la demo** l'ho rilanciata da una sessione nuova, con le funzioni
+  e i comandi così come sono scritti; le uscite nel documento sono quelle di
+  quel giro.
+- **La pulizia** toglie i piani della demo (le edizioni con l'id
+  `00000000-0000-4000-8000-...`) e la loro riga nella proiezione di
+  Notifiche.
+  - Finché ci sono, i piani si vedono nel back-office di Marco e nei nuovi
+    ordini di Elena (`GET /piani` li elenca tutti).
+  - I messaggi restano nei topic, già letti, e `evento_elaborato` ne tiene
+    gli id: riletti si scarterebbero.
+- **Le consegne della demo sono complete** (3 kg su 3): la resa resta 12 kg,
+  quindi nessuna `ResaRicalcolata` arriva a Edizioni.
+
+### Scoperte
+
+- **Da PowerShell 5.1 allo stdin di `kubectl exec`** i byte arrivano con un BOM
+  UTF-8 davanti alla prima riga e `\r\n` in fondo a ogni riga, qualunque sia
+  `$OutputEncoding`.
+  - Nella prima prova la prima consegna aveva come chiave `\uFEFFlavanda`,
+    ed è finita in un'altra partizione.
+  - Ora i messaggi passano in base64, come argomento, e si decodificano
+    dentro `kafka-0`.
+  - In più PowerShell 5.1 non manda le righe man mano: le raccoglie e le
+    scrive alla fine.
+- **Il Kafka del cluster, prima del 14 dicembre, non aveva mai ricevuto un
+  messaggio:** segmenti vuoti dal 7 novembre, outbox vuote. Non si è perso
+  niente; nessun flusso a eventi era passato dal cluster. I primi eventi
+  sono di stasera: prenotazioni e pagamenti alle 22:03 e alle 22:05, e
+  un'edizione da 60 kg di lavanda alle 22:10. Probabilmente l'utente stava
+  usando il sito mentre preparavo la demo.
+- **Gli strumenti di Kafka** girano dentro `kafka-0`, che ha un limite di 1 GiB
+  con il broker a `-Xmx512m`: nella demo hanno `KAFKA_HEAP_OPTS=-Xmx128m`.
 
 ## Identità e AuthorizationPolicy
 
@@ -1612,6 +1739,9 @@ c'erano già. Il dettaglio è in
   - il test busybox;
   - le chiamate previste e quelle non previste di `docs/demo-authz.md`;
   - le prove dall'Ingress.
+- **Messaggi su Kafka da PowerShell:** in base64, come argomento di
+  `kubectl exec` (vedi `Manda` in `docs/demo-kafka-scalato.md`), mai dallo
+  stdin.
 
 ## Comandi per riprendere
 
@@ -1638,7 +1768,7 @@ kubectl get pods -n ginvault
 kubectl exec -n ginvault kafka-0 -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group produzione
 kubectl exec -n ginvault kafka-0 -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group edizioni
 kubectl exec -n ginvault kafka-0 -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group notifiche
-kubectl logs -n ginvault deploy/produzione --tail=20
+kubectl logs -n ginvault -l app.kubernetes.io/name=produzione -c produzione --prefix --tail=20   # i due pod
 ```
 
 Per vedere il frontend su Minikube serve `minikube tunnel`, aperto in un
@@ -1648,20 +1778,12 @@ PowerShell come amministratore, con Compose spento.
 
 Fatti e uniti in `main`, nell'ordine di lavoro del piano (sezione 8):
 fondamenta, storie di Marco, Elena e Giulia, Kubernetes con Istio, circuit
-breaker, identità e AuthorizationPolicy (PR dalla #1 alla #8). Dei quattro
+breaker, identità e AuthorizationPolicy (PR dalla #1 alla #9). Dei quattro
 plus sono fatti la SAGA, Notifiche in NestJS con il WebSocket e Istio con il
-circuit breaker. Delle riserve c'è la transactional outbox, in quattro
-servizi.
+circuit breaker. Il quarto, il consumer Kafka scalato (passo 6 del piano), è
+nella PR #10 (vedi sopra): con lui i quattro plus sono fatti. Delle riserve
+c'è la transactional outbox, in quattro servizi.
 
-- **Plus 2, il consumer Kafka scalato** (passo 6 del piano):
-  - le chiavi per edizione e le 3 partizioni ci sono già
-    ([`docs/eventi.md`](eventi.md)), e ogni pod di edizioni e produzione ha 3
-    consumer (`concurrency: 3`);
-  - manca la parte «più repliche»: due pod di edizioni che si dividono le
-    partizioni di `produzione.eventi`, con l'ordine per edizione che resta,
-    e una demo che lo mostri. Con 3 consumer per pod e 3 partizioni, un
-    secondo pod resterebbe fermo: va deciso come dividerle (per esempio
-    `concurrency: 1` o più partizioni).
 - **Documentazione e prova generale** (passo 7 del piano):
   - la presentazione (sezione 6 del piano): obiettivi, le tre storie, DDD
     strategico, l'architettura con la legenda implementato / mock /

@@ -30,7 +30,7 @@ Il cluster con GinVault e Istio, come in
 
 ```powershell
 Set-Alias istioctl "$HOME\istio\1.31.4\istioctl.exe"   # per questa finestra
-kubectl get pods -n ginvault                            # 18 pod: 2/2 i servizi e il front-end, 1/1 i DB e kafka-0
+kubectl get pods -n ginvault                            # 19 pod: 2/2 i servizi e il front-end, 1/1 i DB e kafka-0
 kubectl get serviceaccount -n ginvault                  # default più le otto dei microservizi
 kubectl get authorizationpolicy -n ginvault             # nega-tutto e le otto verso-<servizio>
 ```
@@ -322,7 +322,7 @@ browser, con il login, è nelle demo.
 ```powershell
 kubectl delete -f k8s/istio/demo/finta-produzione.yaml --ignore-not-found
 kubectl delete -f k8s/istio/demo/pod-di-prova.yaml --ignore-not-found
-kubectl get pods -n ginvault                   # i 18 pod di GinVault
+kubectl get pods -n ginvault                   # i 19 pod di GinVault
 ```
 
 I container effimeri si fermano da soli dopo un'ora. Restano, terminati,

@@ -28,12 +28,14 @@ Il piano completo è in [`docs/piano.md`](docs/piano.md).
 > ([`k8s/README.md`](k8s/README.md)). Istio aggiunge l'mTLS tra i servizi, il
 > circuit breaker su Edizioni → Ricette, un'identità per servizio e le
 > AuthorizationPolicy, che permettono solo le chiamate previste. Database e
-> Kafka non hanno il sidecar: restano protetti dalle NetworkPolicy. Le demo:
+> Kafka non hanno il sidecar: restano protetti dalle NetworkPolicy. Produzione
+> ha due repliche che si dividono le partizioni dei suoi topic Kafka. Le demo:
 > [storia di Marco](docs/demo-storia-marco.md),
 > [storia di Elena](docs/demo-storia-elena.md),
 > [storia di Giulia](docs/demo-storia-giulia.md),
 > [Istio, mTLS e circuit breaker](docs/demo-istio.md),
-> [identità e AuthorizationPolicy](docs/demo-authz.md).
+> [identità e AuthorizationPolicy](docs/demo-authz.md),
+> [consumer Kafka scalato](docs/demo-kafka-scalato.md).
 
 ## Architettura
 
@@ -164,7 +166,7 @@ quindi `--wait` termina quando tutto il sistema risponde.
 
 ### Su Kubernetes (Minikube)
 
-Front-end, gateway, i sei servizi (notifiche con 2 repliche), i loro database e
+Front-end, gateway, i sei servizi (produzione e notifiche con 2 repliche), i loro database e
 Kafka, esposti con un Ingress su `http://localhost`: le pagine vanno al
 front-end (2 repliche), `/api`, `/auth`, `/oauth2`, `/login` e `/logout` al
 gateway. Prerequisiti, avvio, spiegazione di ogni oggetto, la **Demo completa**
@@ -536,7 +538,12 @@ I consumer (dettagli in [docs/eventi.md](docs/eventi.md#consumer-idempotenza-ret
   o subito se riprovare non serve (JSON illeggibile, versione non supportata).
   Gli header dicono da dove veniva e perché è stato scartato;
 - due listener, uno per topic, 3 consumer ciascuno: i tentativi su
-  `magazzino.eventi` non fermano la lettura di `edizioni.eventi`.
+  `magazzino.eventi` non fermano la lettura di `edizioni.eventi`;
+- **consumer scalato**: su Kubernetes due repliche con un consumer per topic
+  ciascuna, che si dividono le 3 partizioni. Se una se ne va, l'altra prende
+  tutto e riparte dall'ultimo offset salvato. Il publisher dell'outbox lavora
+  una replica alla volta (blocco advisory di PostgreSQL). Demo in
+  [`docs/demo-kafka-scalato.md`](docs/demo-kafka-scalato.md).
 
 ```bash
 # Piani e consegne applicate
