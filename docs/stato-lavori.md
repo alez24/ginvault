@@ -5,15 +5,15 @@ e il punto esatto in cui siamo arrivati.
 
 ## In breve: dove siamo
 
-- **Branch:** `authz`, creato il 3 dicembre da `main` aggiornato (`3b592e5`,
-  il merge della PR #7).
-- **Identità e AuthorizationPolicy finite:** i 4 passi (vedi
-  [Identità e AuthorizationPolicy](#identità-e-authorizationpolicy)), sul
-  cluster e nei file. Dopo l'ok al passo A l'utente ha chiesto di fare B, C e
-  D senza fermarsi e i commit tutti alla fine. Il 3 dicembre, dopo le sue demo
-  dal browser con le policy attive, ha dato l'ok a un commit unico,
-  «Identità e AuthorizationPolicy», sul branch `authz`, con push e PR verso
-  `main`.
+- **Branch:** `stato-lavori-pr8`, creato il 3 dicembre da `main` aggiornato
+  (`18e7fc0`, il merge della PR #8), solo per questo file. Il lavoro è tutto
+  in `main`.
+- **Identità e AuthorizationPolicy finite e unite in `main`:** i 4 passi
+  (vedi [Identità e AuthorizationPolicy](#identità-e-authorizationpolicy)) in
+  un commit unico, `739c914`. È nella **PR #8**, unita il 3 dicembre con il
+  merge commit `18e7fc0`, su richiesta dell'utente, dopo le sue demo dal
+  browser con le policy attive. Il branch `authz` c'è ancora, in locale e su
+  GitHub.
 - **Storia di Elena finita e unita in `main`:** i 7 passi, da `86fe672` a
   `cbb04e5`, sono nella **PR #4**, unita il 10 novembre con il merge commit
   `3d00b6f`. La **PR #5** (`7af367a`) ha aggiornato questo file. I branch
@@ -71,10 +71,12 @@ e il punto esatto in cui siamo arrivati.
 | `a82d44b` (PR #6) | 11 nov | **Giulia, passo 7: integrazione e demo** (vedi sotto) |
 | `7f359c1` (PR #7) | 13 nov | **Istio e circuit breaker**: i 4 passi (vedi sotto) |
 | `ced8654` (PR #7) | 13 nov | **Edizioni: i 502, 503 e 504 di Istio diventano «Ricette non disponibile»** (edizioni 0.7, vedi sotto) |
+| `739c914` (PR #8) | 3 dic | **Identità e AuthorizationPolicy**: una ServiceAccount per servizio, deny-by-default con una ALLOW per servizio, `docs/demo-authz.md` (vedi sotto) |
 
-Le PR dalla #1 alla #7 sono unite in `main` con merge commit: quello della PR
+Le PR dalla #1 alla #8 sono unite in `main` con merge commit: quello della PR
 #4 è `3d00b6f`, quello della PR #5 è `7af367a`, quello della PR #6 è `1d63dad`
-(12 novembre), quello della PR #7 è `3b592e5` (3 dicembre).
+(12 novembre), quello della PR #7 è `3b592e5` e quello della PR #8 è
+`18e7fc0` (3 dicembre).
 
 ## Istio e circuit breaker
 
@@ -446,15 +448,16 @@ Secondo commit della PR #7, su richiesta dell'utente del 13 novembre.
 
 Richiesta del 3 dicembre, con le stesse regole di lavoro: un passo alla volta,
 stop per l'ok, commit solo su richiesta, `.env` mai letto, test busybox dopo
-ogni modifica alle policy.
+ogni modifica alle policy. Dopo l'ok al passo A: B, C e D di fila e un commit
+unico alla fine, `739c914`, nella PR #8 (merge `18e7fc0`).
 
 | # | Passo | Stato |
 |---|---|---|
 | 0 | Pulizia: la `c` in `DettaglioOrdine.tsx`, la riga 7 del `README.md`; merge della PR #7; branch `authz` | ✅ fatto |
-| A | Identità: una ServiceAccount per microservizio, `automountServiceAccountToken: false`; con istioctl un ID SPIFFE diverso per ogni pod | ✅ fatto |
-| B | Deny-by-default: una AuthorizationPolicy che nega tutto, più le ALLOW per le chiamate previste (ingress-nginx, gateway, edizioni → ricette, produzione → magazzino:9084, WebSocket di notifiche, probe) | ✅ fatto |
-| C | Prova: una chiamata non prevista riceve 403 `RBAC: access denied`; le demo di Marco, Elena, Giulia e Istio funzionano; `docs/demo-authz.md` | ✅ fatto |
-| D | Documentazione: «chi può chiamare chi», NetworkPolicy contro AuthorizationPolicy, la dashboard; questo file | ✅ fatto |
+| A | Identità: una ServiceAccount per microservizio, `automountServiceAccountToken: false`; con istioctl un ID SPIFFE diverso per ogni pod | ✅ `739c914` |
+| B | Deny-by-default: una AuthorizationPolicy che nega tutto, più le ALLOW per le chiamate previste (ingress-nginx, gateway, edizioni → ricette, produzione → magazzino:9084, WebSocket di notifiche, probe) | ✅ `739c914` |
+| C | Prova: una chiamata non prevista riceve 403 `RBAC: access denied`; le demo di Marco, Elena, Giulia e Istio funzionano; `docs/demo-authz.md` | ✅ `739c914` |
+| D | Documentazione: «chi può chiamare chi», NetworkPolicy contro AuthorizationPolicy, la dashboard; questo file | ✅ `739c914` |
 
 ### Pulizia e merge della PR #7
 
@@ -1641,11 +1644,43 @@ kubectl logs -n ginvault deploy/produzione --tail=20
 Per vedere il frontend su Minikube serve `minikube tunnel`, aperto in un
 PowerShell come amministratore, con Compose spento.
 
-## Dopo la storia di Elena (dal piano, `docs/piano.md`)
+## Cosa resta del piano (`docs/piano.md`)
 
-- **Storia di Giulia:** finita e unita in `main` (PR #6, `1d63dad`).
-- **Kubernetes:** Istio e circuit breaker uniti in `main` (PR #7). Sul
-  branch `authz`: una ServiceAccount per servizio e le AuthorizationPolicy
-  (vedi sopra).
-- **Plus rimanenti:** repliche del consumer Kafka.
-- **Documentazione e prova generale:** diagrammi, presentazione, checklist.
+Fatti e uniti in `main`, nell'ordine di lavoro del piano (sezione 8):
+fondamenta, storie di Marco, Elena e Giulia, Kubernetes con Istio, circuit
+breaker, identità e AuthorizationPolicy (PR dalla #1 alla #8). Dei quattro
+plus sono fatti la SAGA, Notifiche in NestJS con il WebSocket e Istio con il
+circuit breaker. Delle riserve c'è la transactional outbox, in quattro
+servizi.
+
+- **Plus 2, il consumer Kafka scalato** (passo 6 del piano):
+  - le chiavi per edizione e le 3 partizioni ci sono già
+    ([`docs/eventi.md`](eventi.md)), e ogni pod di edizioni e produzione ha 3
+    consumer (`concurrency: 3`);
+  - manca la parte «più repliche»: due pod di edizioni che si dividono le
+    partizioni di `produzione.eventi`, con l'ordine per edizione che resta,
+    e una demo che lo mostri. Con 3 consumer per pod e 3 partizioni, un
+    secondo pod resterebbe fermo: va deciso come dividerle (per esempio
+    `concurrency: 1` o più partizioni).
+- **Documentazione e prova generale** (passo 7 del piano):
+  - la presentazione (sezione 6 del piano): obiettivi, le tre storie, DDD
+    strategico, l'architettura con la legenda implementato / mock /
+    ignorato, il tactical DDD di Edizioni, i quattro plus;
+  - gli UML: class diagram dell'aggregato Edizione, sequence diagram di
+    Edizioni → Ricette, collaboration diagram del raccolto scarso, state
+    machine di Prenotazione ed Edizione, il diagramma Kafka (la tabella dei
+    topic c'è già in `docs/eventi.md`), il `.proto` (c'è in `docs/grpc.md`);
+  - la checklist dei requisiti, da compilare prima della discussione;
+  - la prova generale: il raccolto scarso dall'inizio alla fine.
+- **Da decidere nel gruppo:**
+  - il piano metteva il circuit breaker sulle chiamate verso Pagamenti e
+    Stripe. È su Edizioni → Ricette (richiesta dell'11 novembre): verso
+    Pagamenti le chiamate passano da Kafka, e Stripe è HTTPS fuori dal
+    cluster. Il requisito «un guasto del provider di pagamento non blocca
+    le funzioni interne» lo copre già la SAGA asincrona: si può presentare
+    così, se il gruppo è d'accordo;
+  - Stripe come servizio di terze parti: il piano chiede di verificare che
+    non sia stato visto a lezione.
+- **Riserve non fatte**, solo se avanza tempo: gRPC in server streaming,
+  osservabilità (Kiali, Prometheus e Grafana costerebbero 0,5-1 GiB sugli 8
+  di Minikube).
