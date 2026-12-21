@@ -52,7 +52,7 @@ INSERT INTO prenotazione (id, acquirente, bottiglie, canale, edizione_id, prenot
                           pagamento_richiesto_il, riferimento_pagamento, confermata_il, revisione)
 SELECT id, acquirente, bottiglie, 'SOCI', current_setting('antefatto.ed')::uuid,
        now() - interval '1 hour', now() - interval '45 minutes',
-       45, 'CONFERMATA', 'pm_card_visa', gen_random_uuid(),
+       45, 'CONFERMATA', 'CARTA_DI_PROVA', gen_random_uuid(),
        now() - interval '59 minutes', 'pi_antefatto_' || replace(acquirente, 'antefatto:', ''),
        now() - interval '59 minutes', 0
 FROM antefatto;

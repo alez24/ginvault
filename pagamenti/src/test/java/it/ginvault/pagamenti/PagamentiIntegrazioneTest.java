@@ -61,8 +61,8 @@ import org.testcontainers.kafka.KafkaContainer;
  * su pagamenti.comandi i comandi come li scriverà lei (la busta di
  * docs/eventi.md) e leggono gli esiti su pagamenti.esiti.
  *
- *  - la storia: Giulia paga 90,00 euro con pm_card_visa -> PagamentoRiuscito;
- *    con pm_card_chargeDeclined -> PagamentoFallito;
+ *  - la storia: Giulia paga 90,00 euro con CARTA_DI_PROVA (a Stripe va pm_card_visa) ->
+ *    PagamentoRiuscito; con CARTA_DI_PROVA_RIFIUTATA (pm_card_chargeDeclined) -> PagamentoFallito;
  *  - IDEMPOTENZA: lo stesso comando due volte non chiama Stripe due volte; un
  *    altro comando per la stessa prenotazione ripete l'esito senza Stripe;
  *  - RETRY: Stripe risponde 500 e poi 200: si paga al secondo tentativo, con
@@ -169,13 +169,13 @@ class PagamentiIntegrazioneTest {
         UUID edizione = UUID.randomUUID();
         stripeAddebita(prenotazione, paymentIntent("pi_giulia_" + corto(prenotazione), "succeeded"));
 
-        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, edizione, "pm_card_visa"));
+        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, edizione, "CARTA_DI_PROVA"));
 
         ConsumerRecord<String, String> messaggio = leggi(ESITI, perPrenotazione(prenotazione), 1).getFirst();
         assertThat(messaggio.key()).isEqualTo(prenotazione.toString());
         JsonNode busta = json.readTree(messaggio.value());
         assertThat(busta.path("tipo").asText()).isEqualTo("PagamentoRiuscito");
-        assertThat(busta.path("versione").asInt()).isEqualTo(1);
+        assertThat(busta.path("versione").asInt()).isEqualTo(2);
         assertThat(busta.path("eventId").asText()).isNotBlank();
         assertThat(busta.path("occorsoIl").asText()).isNotBlank();
         JsonNode payload = busta.path("payload");
@@ -184,13 +184,15 @@ class PagamentiIntegrazioneTest {
         assertThat(payload.path("acquirente").asText()).isEqualTo("github:1234567");
         assertThat(payload.path("importoCentesimi").asLong()).isEqualTo(9000);
         assertThat(payload.path("valuta").asText()).isEqualTo("eur");
-        assertThat(payload.path("riferimentoStripe").asText()).isEqualTo("pi_giulia_" + corto(prenotazione));
+        assertThat(payload.path("riferimentoProvider").asText()).isEqualTo("pi_giulia_" + corto(prenotazione));
+        // Fuori da Pagamenti non esce niente che porti il nome di Stripe
+        assertThat(messaggio.value()).doesNotContain("Stripe").doesNotContain("pm_card");
         assertThat(payload.path("pagamentoId").asText()).isNotBlank();
 
         Map<String, Object> pagamento = jdbc.queryForMap("select stato, riferimento_stripe, metodo, importo_centesimi"
                 + " from pagamento where prenotazione_id = ?", prenotazione);
         assertThat(pagamento).containsEntry("stato", "RIUSCITO")
-                .containsEntry("metodo", "pm_card_visa")
+                .containsEntry("metodo", "CARTA_DI_PROVA")
                 .containsEntry("importo_centesimi", 9000L);
         STRIPE.verify(1, postRequestedFor(urlEqualTo("/v1/payment_intents"))
                 .withHeader("Idempotency-Key", equalTo("ginvault-pagamento-" + prenotazione)));
@@ -207,7 +209,7 @@ class PagamentiIntegrazioneTest {
                                             "status": "requires_payment_method"}}}"""));
 
         manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(),
-                "pm_card_chargeDeclined"));
+                "CARTA_DI_PROVA_RIFIUTATA"));
 
         JsonNode busta = json.readTree(leggi(ESITI, perPrenotazione(prenotazione), 1).getFirst().value());
         assertThat(busta.path("tipo").asText()).isEqualTo("PagamentoFallito");
@@ -225,7 +227,7 @@ class PagamentiIntegrazioneTest {
     void loStessoComandoDueVolteNonChiamaStripeDueVolte() throws Exception {
         UUID prenotazione = UUID.randomUUID();
         stripeAddebita(prenotazione, paymentIntent("pi_una_volta", "succeeded"));
-        String comando = richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "pm_card_visa");
+        String comando = richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "CARTA_DI_PROVA");
 
         manda(prenotazione, comando);
         leggi(ESITI, perPrenotazione(prenotazione), 1);
@@ -245,16 +247,16 @@ class PagamentiIntegrazioneTest {
         UUID edizione = UUID.randomUUID();
         stripeAddebita(prenotazione, paymentIntent("pi_primo", "succeeded"));
 
-        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, edizione, "pm_card_visa"));
+        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, edizione, "CARTA_DI_PROVA"));
         leggi(ESITI, perPrenotazione(prenotazione), 1);
         // Un comando nuovo (altro eventId) per la stessa prenotazione, anche con un'altra carta
-        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, edizione, "pm_card_chargeDeclined"));
+        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, edizione, "CARTA_DI_PROVA_RIFIUTATA"));
 
         List<ConsumerRecord<String, String>> esiti = leggi(ESITI, perPrenotazione(prenotazione), 2);
         for (ConsumerRecord<String, String> esito : esiti) {
             JsonNode busta = json.readTree(esito.value());
             assertThat(busta.path("tipo").asText()).isEqualTo("PagamentoRiuscito");
-            assertThat(busta.path("payload").path("riferimentoStripe").asText()).isEqualTo("pi_primo");
+            assertThat(busta.path("payload").path("riferimentoProvider").asText()).isEqualTo("pi_primo");
         }
         STRIPE.verify(1, postRequestedFor(urlEqualTo("/v1/payment_intents"))
                 .withHeader("Idempotency-Key", equalTo("ginvault-pagamento-" + prenotazione)));
@@ -278,11 +280,11 @@ class PagamentiIntegrazioneTest {
                 .inScenario(scenario).whenScenarioStateIs("ripartito")
                 .willReturn(paymentIntent("pi_al_secondo", "succeeded")));
 
-        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "pm_card_visa"));
+        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "CARTA_DI_PROVA"));
 
         JsonNode busta = json.readTree(leggi(ESITI, perPrenotazione(prenotazione), 1).getFirst().value());
         assertThat(busta.path("tipo").asText()).isEqualTo("PagamentoRiuscito");
-        assertThat(busta.path("payload").path("riferimentoStripe").asText()).isEqualTo("pi_al_secondo");
+        assertThat(busta.path("payload").path("riferimentoProvider").asText()).isEqualTo("pi_al_secondo");
         STRIPE.verify(2, postRequestedFor(urlEqualTo("/v1/payment_intents"))
                 .withHeader("Idempotency-Key", equalTo("ginvault-pagamento-" + prenotazione)));
     }
@@ -291,7 +293,7 @@ class PagamentiIntegrazioneTest {
     void conStripeSempreGiuFinitiITentativiIlComandoVaNelDeadLetter() throws Exception {
         UUID prenotazione = UUID.randomUUID();
         stripeAddebita(prenotazione, erroreDiStripe(503));
-        String comando = richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "pm_card_visa");
+        String comando = richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "CARTA_DI_PROVA");
 
         RecordMetadata inviato = manda(prenotazione, comando);
 
@@ -314,14 +316,14 @@ class PagamentiIntegrazioneTest {
         stripeAddebita(prenotazione, paymentIntent("pi_dopo_i_guasti", "succeeded"));
         String nonJson = "non è json " + UUID.randomUUID();
         String sconosciuto = busta(UUID.randomUUID(), "AnnullaTutto", Map.of("prenotazioneId", prenotazione));
-        String senzaImporto = richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "pm_card_visa")
+        String senzaImporto = richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "CARTA_DI_PROVA")
                 .replace("\"importoCentesimi\":9000,", "");
 
         // Stessa chiave: stessa partizione, e dopo i tre sbagliati un comando buono
         manda(prenotazione, nonJson);
         manda(prenotazione, sconosciuto);
         manda(prenotazione, senzaImporto);
-        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "pm_card_visa"));
+        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "CARTA_DI_PROVA"));
 
         ConsumerRecord<String, String> primo = leggi(DEAD_LETTER, letto -> letto.value().equals(nonJson), 1)
                 .getFirst();
@@ -349,7 +351,7 @@ class PagamentiIntegrazioneTest {
                 .willReturn(okJson("""
                         {"id": "re_giulia", "object": "refund", "status": "succeeded", "amount": 9000,
                          "currency": "eur", "payment_intent": "pi_da_rimborsare"}""")));
-        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "pm_card_visa"));
+        manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(), "CARTA_DI_PROVA"));
         leggi(ESITI, perPrenotazione(prenotazione), 1);
 
         manda(prenotazione, richiestaRimborso(UUID.randomUUID(), prenotazione));
@@ -358,7 +360,8 @@ class PagamentiIntegrazioneTest {
                 .and(letto -> letto.value().contains("\"RimborsoEseguito\"")), 1).getFirst();
         assertThat(rimborso.key()).isEqualTo(prenotazione.toString());
         JsonNode payload = json.readTree(rimborso.value()).path("payload");
-        assertThat(payload.path("riferimentoStripe").asText()).isEqualTo("re_giulia");
+        assertThat(json.readTree(rimborso.value()).path("versione").asInt()).isEqualTo(2);
+        assertThat(payload.path("riferimentoProvider").asText()).isEqualTo("re_giulia");
         assertThat(payload.path("importoCentesimi").asLong()).isEqualTo(9000);
         assertThat(payload.path("motivo").asText()).isEqualTo("pagamento arrivato a prenotazione scaduta");
         assertThat(jdbc.queryForObject("select stato from pagamento where prenotazione_id = ?", String.class,
@@ -376,7 +379,7 @@ class PagamentiIntegrazioneTest {
                         {"error": {"type": "card_error", "code": "card_declined",
                          "decline_code": "generic_decline", "message": "Your card was declined."}}"""));
         manda(prenotazione, richiestaPagamento(UUID.randomUUID(), prenotazione, UUID.randomUUID(),
-                "pm_card_chargeDeclined"));
+                "CARTA_DI_PROVA_RIFIUTATA"));
         leggi(ESITI, perPrenotazione(prenotazione), 1);
 
         String rimborso = richiestaRimborso(UUID.randomUUID(), prenotazione);
@@ -426,7 +429,7 @@ class PagamentiIntegrazioneTest {
         payload.put("valuta", "eur");
         payload.put("metodo", metodo);
         payload.put("descrizione", "GinVault: 2 bottiglie dell'edizione d'estate");
-        return busta(eventId, "RichiestaPagamento", payload);
+        return busta(eventId, "RichiestaPagamento", 2, payload);
     }
 
     private String richiestaRimborso(UUID eventId, UUID prenotazione) throws Exception {
@@ -437,10 +440,14 @@ class PagamentiIntegrazioneTest {
     }
 
     private String busta(UUID eventId, String tipo, Map<String, Object> payload) throws Exception {
+        return busta(eventId, tipo, 1, payload);
+    }
+
+    private String busta(UUID eventId, String tipo, int versione, Map<String, Object> payload) throws Exception {
         Map<String, Object> busta = new LinkedHashMap<>();
         busta.put("eventId", eventId);
         busta.put("tipo", tipo);
-        busta.put("versione", 1);
+        busta.put("versione", versione);
         busta.put("occorsoIl", Instant.now().toString());
         busta.put("payload", payload);
         return json.writeValueAsString(busta);

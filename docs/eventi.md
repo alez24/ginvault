@@ -361,6 +361,15 @@ Edizioni manda un **comando** a Pagamenti e aspetta l'**esito** (la SAGA,
 vedi [sotto](#la-saga-in-edizioni)). Pagamenti addebita con Stripe in
 modalità test, dal server.
 
+**Stripe resta dentro Pagamenti.** Verso Stripe Pagamenti è *Conformist*: ne
+accetta il modello (PaymentIntent, `pm_card_visa`, `pi_...`), ma solo
+all'interno, nell'adapter `PagamentiStripe`. Comandi ed esiti parlano il
+linguaggio di GinVault: il metodo di pagamento è `CARTA_DI_PROVA` o
+`CARTA_DI_PROVA_RIFIUTATA`, e il riferimento dell'operazione presso il provider
+è una stringa opaca, `riferimentoProvider`. Per questo `RichiestaPagamento`,
+`PagamentoRiuscito` e `RimborsoEseguito` sono alla **versione 2** (vedi
+[Le versioni dei messaggi di pagamento](#le-versioni-dei-messaggi-di-pagamento)).
+
 | Messaggio | Topic | Chi lo scrive | Quando |
 |---|---|---|---|
 | `RichiestaPagamento` (comando) | `pagamenti.comandi` | Edizioni | Giulia sceglie la carta e chiede di pagare (`POST /prenotazioni/{id}/pagamento`) |
@@ -375,16 +384,16 @@ La busta è la stessa degli eventi, anche per i comandi: `eventId` è l'id del
 messaggio, `tipo` il nome del comando (`Richiesta...`) o dell'evento (al
 passato). Chiave di tutti e due i topic: **l'id della prenotazione**, così i
 messaggi della stessa prenotazione restano in ordine (il rimborso dopo il suo
-pagamento). Gli importi sono interi, **in centesimi**, come li vuole Stripe:
-2 bottiglie a 45,00 euro = `9000`.
+pagamento). Gli importi sono interi, **in centesimi**: 2 bottiglie a 45,00
+euro = `9000`.
 
-### `RichiestaPagamento` v1 (pagamenti.comandi)
+### `RichiestaPagamento` v2 (pagamenti.comandi)
 
 ```json
 {
   "eventId": "7d1f0c2e-3b4a-4c5d-8e6f-9a0b1c2d3e4f",
   "tipo": "RichiestaPagamento",
-  "versione": 1,
+  "versione": 2,
   "occorsoIl": "2026-08-01T09:05:00Z",
   "payload": {
     "prenotazioneId": "a0000000-0000-4000-8000-000000000001",
@@ -392,7 +401,7 @@ pagamento). Gli importi sono interi, **in centesimi**, come li vuole Stripe:
     "acquirente": "github:1234567",
     "importoCentesimi": 9000,
     "valuta": "eur",
-    "metodo": "pm_card_visa",
+    "metodo": "CARTA_DI_PROVA",
     "descrizione": "GinVault: 2 bottiglie dell'edizione d'estate"
   }
 }
@@ -400,11 +409,11 @@ pagamento). Gli importi sono interi, **in centesimi**, come li vuole Stripe:
 
 | Campo | Significato |
 |---|---|
-| `acquirente` | il `sub` di chi ha prenotato. Resta in GinVault: a Stripe vanno solo `prenotazioneId` ed `edizioneId` (metadata) |
+| `acquirente` | il `sub` di chi ha prenotato. Resta in GinVault: al provider vanno solo `prenotazioneId` ed `edizioneId` (metadata) |
 | `importoCentesimi` | intero maggiore di zero: `9000.5` è un comando non valido |
 | `valuta` | codice ISO di 3 lettere, minuscolo (`eur`) |
-| `metodo` | il metodo di pagamento di Stripe (`pm_...`): `pm_card_visa` riesce, `pm_card_chargeDeclined` è rifiutata |
-| `descrizione` | facoltativa, al più 200 caratteri: compare nella dashboard di Stripe |
+| `metodo` | il metodo di pagamento di GinVault: `CARTA_DI_PROVA` riesce, `CARTA_DI_PROVA_RIFIUTATA` è rifiutata. Un altro valore: comando non valido (`pagamenti.dlt`) |
+| `descrizione` | facoltativa, al più 200 caratteri: compare nello storico del provider |
 
 ### `RichiestaRimborso` v1 (pagamenti.comandi)
 
@@ -424,13 +433,13 @@ pagamento). Gli importi sono interi, **in centesimi**, come li vuole Stripe:
 Si rimborsa sempre l'intero addebito della prenotazione; `motivo` è
 facoltativo.
 
-### `PagamentoRiuscito` v1 (pagamenti.esiti)
+### `PagamentoRiuscito` v2 (pagamenti.esiti)
 
 ```json
 {
   "eventId": "9f3b2e40-5d6c-4e7f-a081-b2c3d4e5f607",
   "tipo": "PagamentoRiuscito",
-  "versione": 1,
+  "versione": 2,
   "occorsoIl": "2026-08-01T09:05:02Z",
   "payload": {
     "prenotazioneId": "a0000000-0000-4000-8000-000000000001",
@@ -439,13 +448,15 @@ facoltativo.
     "acquirente": "github:1234567",
     "importoCentesimi": 9000,
     "valuta": "eur",
-    "riferimentoStripe": "pi_3QxYz..."
+    "riferimentoProvider": "pi_3QxYz..."
   }
 }
 ```
 
-`riferimentoStripe` è l'id del PaymentIntent: lo si cerca nella dashboard di
-Stripe. Edizioni conferma la prenotazione e assegna i numeri di bottiglia.
+`riferimentoProvider` è l'id dell'addebito presso il provider: per chi lo
+riceve è una stringa opaca, da riportare a chi gestisce i pagamenti (con Stripe
+è l'id del PaymentIntent, da cercare nella sua dashboard). Edizioni conferma la
+prenotazione e assegna i numeri di bottiglia.
 
 ### `PagamentoFallito` v1 (pagamenti.esiti)
 
@@ -465,15 +476,15 @@ Solo il `payload` (la busta è come sopra):
 
 | Campo | Significato |
 |---|---|
-| `motivo` | `CARTA_RIFIUTATA` (402 di Stripe), `AUTENTICAZIONE_RICHIESTA` (la carta chiede il 3D Secure, che un pagamento dal server non può fare), `RICHIESTA_NON_VALIDA` (per esempio un `metodo` che non esiste) |
-| `codice` | il codice di Stripe: il `decline_code` per una carta rifiutata, se no il `code` |
+| `motivo` | nel linguaggio di GinVault: `CARTA_RIFIUTATA` (la banca rifiuta l'addebito), `AUTENTICAZIONE_RICHIESTA` (la carta chiede il 3D Secure, che un pagamento dal server non può fare), `RICHIESTA_NON_VALIDA` (il provider non accetta la richiesta) |
+| `codice` | il codice tecnico del provider, opaco, solo per i log (con Stripe il `decline_code` o il `code`) |
 | `spiegazione` | in italiano, per l'avviso a chi ha prenotato |
 
 Edizioni annulla la prenotazione e libera le bottiglie. Uno Stripe che non
 risponde **non** è un `PagamentoFallito`: il comando si riprova e, finiti i
 tentativi, va in `pagamenti.dlt` (vedi sotto).
 
-### `RimborsoEseguito` v1 (pagamenti.esiti)
+### `RimborsoEseguito` v2 (pagamenti.esiti)
 
 Solo il `payload`:
 
@@ -485,12 +496,40 @@ Solo il `payload`:
   "acquirente": "github:1234567",
   "importoCentesimi": 9000,
   "valuta": "eur",
-  "riferimentoStripe": "re_3QxYz...",
+  "riferimentoProvider": "re_3QxYz...",
   "motivo": "pagamento arrivato a prenotazione scaduta"
 }
 ```
 
-Qui `riferimentoStripe` è l'id del rimborso (`re_...`).
+Qui `riferimentoProvider` è l'id del rimborso presso il provider (con Stripe
+`re_...`).
+
+### Le versioni dei messaggi di pagamento
+
+Fino alla PR #10 `RichiestaPagamento`, `PagamentoRiuscito` e `RimborsoEseguito`
+erano alla versione 1, che faceva uscire il modello di Stripe da Pagamenti:
+`metodo` era l'id di Stripe (`pm_card_visa`, `pm_card_chargeDeclined`) e il
+riferimento si chiamava `riferimentoStripe`. La versione 2 cambia solo questo:
+
+| Messaggio | v1 | v2 |
+|---|---|---|
+| `RichiestaPagamento` | `metodo`: `pm_card_visa`, `pm_card_chargeDeclined` | `metodo`: `CARTA_DI_PROVA`, `CARTA_DI_PROVA_RIFIUTATA` |
+| `PagamentoRiuscito` | `riferimentoStripe` | `riferimentoProvider` |
+| `RimborsoEseguito` | `riferimentoStripe` | `riferimentoProvider` |
+
+Un campo con un altro significato o un altro nome è un cambiamento
+incompatibile, quindi `versione` + 1 (vedi [Formato dei messaggi](#formato-dei-messaggi)).
+I produttori scrivono la v2; i consumer leggono **tutte e due** le versioni,
+così un messaggio v1 rimasto nel topic, o scritto da un servizio non ancora
+aggiornato, si elabora lo stesso:
+
+- Pagamenti traduce il `metodo` della v1 nel metodo di GinVault
+  (`LettoreComandi`); in una v2 un id di Stripe è un comando non valido;
+- Edizioni legge `riferimentoStripe` come `riferimentoProvider` (`@JsonAlias`);
+- Notifiche accetta `RimborsoEseguito` v1 e v2 (il riferimento non lo usa).
+
+`PagamentoFallito` e `RichiestaRimborso` restano alla versione 1: non portavano
+niente di Stripe nel nome dei campi.
 
 **Un pagamento per prenotazione.** Una seconda `RichiestaPagamento` per la
 stessa prenotazione (con un altro `eventId`) non richiama Stripe: Pagamenti

@@ -59,7 +59,11 @@ public class Pagamento {
     @Column(name = "valuta", nullable = false, length = 3, updatable = false)
     private String valuta;
 
-    /** Il metodo di pagamento usato, es. "pm_card_visa". */
+    /**
+     * Il metodo di pagamento usato, nel linguaggio di GinVault (MetodoDiPagamento,
+     * es. "CARTA_DI_PROVA"). Testo e non enum: le righe salvate prima della
+     * versione 2 di RichiestaPagamento hanno ancora l'id di Stripe ("pm_card_visa").
+     */
     @Column(name = "metodo", nullable = false, length = 64, updatable = false)
     private String metodo;
 
@@ -112,7 +116,7 @@ public class Pagamento {
         this.acquirente = richiesta.acquirente();
         this.importoCentesimi = richiesta.importoCentesimi();
         this.valuta = richiesta.valuta();
-        this.metodo = richiesta.metodo();
+        this.metodo = richiesta.metodo().name();
         this.creatoIl = adesso;
     }
 

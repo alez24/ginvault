@@ -19,6 +19,7 @@ import com.stripe.param.PaymentIntentCreateParams.AutomaticPaymentMethods.AllowR
 import com.stripe.param.RefundCreateParams;
 
 import it.ginvault.pagamenti.dominio.EsitoAddebito;
+import it.ginvault.pagamenti.dominio.MetodoDiPagamento;
 import it.ginvault.pagamenti.dominio.MotivoRifiuto;
 import it.ginvault.pagamenti.dominio.ProviderDiPagamento;
 import it.ginvault.pagamenti.dominio.ProviderNonDisponibile;
@@ -35,8 +36,11 @@ import org.springframework.stereotype.Component;
  * nessun soldo vero, le carte sono quelle di prova di Stripe.
  *
  * Addebito "lato server": un PaymentIntent creato e confermato in una sola
- * chiamata (confirm = true) con il metodo scelto da Giulia nel menu,
- * pm_card_visa (riesce) o pm_card_chargeDeclined (rifiutata). Niente redirect
+ * chiamata (confirm = true) con il metodo scelto da Giulia nel menu. È QUI,
+ * e solo qui, che i metodi di GinVault diventano i metodi di prova di Stripe
+ * (idStripe): CARTA_DI_PROVA -> pm_card_visa (riesce), CARTA_DI_PROVA_RIFIUTATA
+ * -> pm_card_chargeDeclined (rifiutata). Il modello di Stripe non esce da
+ * Pagamenti: fuori vanno solo i nostri eventi. Niente redirect
  * (allow_redirects = never): una carta che chiede il 3D Secure diventa un
  * rifiuto AUTENTICAZIONE_RICHIESTA.
  *
@@ -106,7 +110,7 @@ public class PagamentiStripe implements ProviderDiPagamento {
         PaymentIntentCreateParams.Builder parametri = PaymentIntentCreateParams.builder()
                 .setAmount(richiesta.importoCentesimi())
                 .setCurrency(richiesta.valuta())
-                .setPaymentMethod(richiesta.metodo())
+                .setPaymentMethod(idStripe(richiesta.metodo()))
                 .setConfirm(true)
                 .setAutomaticPaymentMethods(AutomaticPaymentMethods.builder()
                         .setEnabled(true)
@@ -165,6 +169,14 @@ public class PagamentiStripe implements ProviderDiPagamento {
         } catch (StripeException errore) {
             throw nonDisponibile("il rimborso della prenotazione " + prenotazioneId, errore);
         }
+    }
+
+    /** Il metodo di pagamento di GinVault tradotto nell'id del metodo di prova di Stripe. */
+    static String idStripe(MetodoDiPagamento metodo) {
+        return switch (metodo) {
+            case CARTA_DI_PROVA -> "pm_card_visa";
+            case CARTA_DI_PROVA_RIFIUTATA -> "pm_card_chargeDeclined";
+        };
     }
 
     private StripeClient cliente() {

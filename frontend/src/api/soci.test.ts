@@ -19,7 +19,7 @@ const REGOLE: RegoleDiVendita = {
   prezzoSoci: 45,
   prezzoOnline: 52,
   minutiPerPagare: 15,
-  metodiDiPagamento: ['pm_card_visa', 'pm_card_chargeDeclined'],
+  metodiDiPagamento: ['CARTA_DI_PROVA', 'CARTA_DI_PROVA_RIFIUTATA'],
 };
 
 type PerPossibilita = Pick<Edizione, 'id' | 'stato' | 'quote' | 'prenotate'>;
@@ -78,7 +78,7 @@ describe('a che punto è una prenotazione (fase)', () => {
   });
 
   it('in pagamento appena parte la richiesta, anche oltre la scadenza: decide la SAGA', () => {
-    const pagamento = { metodo: 'pm_card_visa', richiestoIl: '2026-06-02T09:14:00Z', riferimento: null, confermataIl: null };
+    const pagamento = { metodo: 'CARTA_DI_PROVA', richiestoIl: '2026-06-02T09:14:00Z', riferimento: null, confermataIl: null };
     expect(fase(prenotazione({ pagamento }), prima)).toBe('IN_PAGAMENTO');
     expect(fase(prenotazione({ pagamento }), dopo)).toBe('IN_PAGAMENTO');
   });
@@ -140,9 +140,11 @@ describe('parole dell’area soci', () => {
   });
 
   it('le carte di prova del menu, e un nome comunque per le altre', () => {
+    expect(carta('CARTA_DI_PROVA').nome).toBe('Visa di prova');
+    expect(carta('CARTA_DI_PROVA_RIFIUTATA').nome).toBe('Carta rifiutata');
+    // le prenotazioni pagate prima della versione 2 hanno ancora l'id di Stripe
     expect(carta('pm_card_visa').nome).toBe('Visa di prova');
-    expect(carta('pm_card_chargeDeclined').nome).toBe('Carta rifiutata');
-    expect(carta('pm_card_mastercard')).toEqual({ nome: 'pm_card_mastercard', aiuto: 'Carta di prova di Stripe.' });
+    expect(carta('ALTRA_CARTA')).toEqual({ nome: 'ALTRA_CARTA', aiuto: 'Carta di prova.' });
   });
 
   it('il nome dell’edizione dalla stagione dell’annuncio, la lavanda solo d’estate', () => {

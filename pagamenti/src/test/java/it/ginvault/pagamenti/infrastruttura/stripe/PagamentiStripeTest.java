@@ -18,6 +18,7 @@ import java.util.UUID;
 import com.github.tomakehurst.wiremock.WireMockServer;
 
 import it.ginvault.pagamenti.dominio.EsitoAddebito;
+import it.ginvault.pagamenti.dominio.MetodoDiPagamento;
 import it.ginvault.pagamenti.dominio.MotivoRifiuto;
 import it.ginvault.pagamenti.dominio.ProviderNonDisponibile;
 import it.ginvault.pagamenti.dominio.RichiestaDiPagamento;
@@ -68,7 +69,7 @@ class PagamentiStripeTest {
         return new PagamentiStripe(chiave, STRIPE.baseUrl(), Duration.ofSeconds(1), Duration.ofMillis(500));
     }
 
-    private static RichiestaDiPagamento richiesta(String metodo) {
+    private static RichiestaDiPagamento richiesta(MetodoDiPagamento metodo) {
         return new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1234567", 9000, "eur", metodo,
                 "GinVault: 2 bottiglie dell'edizione d'estate");
     }
@@ -81,7 +82,7 @@ class PagamentiStripeTest {
                 {"id": "pi_giulia", "object": "payment_intent", "status": "succeeded",
                  "amount": 9000, "currency": "eur"}""")));
 
-        EsitoAddebito esito = provider.addebita(richiesta("pm_card_visa"));
+        EsitoAddebito esito = provider.addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA));
 
         assertThat(esito).isEqualTo(new EsitoAddebito.Riuscito("pi_giulia"));
         STRIPE.verify(1, postRequestedFor(urlEqualTo("/v1/payment_intents"))
@@ -109,10 +110,20 @@ class PagamentiStripeTest {
                          "payment_intent": {"id": "pi_rifiutato", "object": "payment_intent",
                                             "status": "requires_payment_method"}}}""")));
 
-        EsitoAddebito esito = provider.addebita(richiesta("pm_card_chargeDeclined"));
+        EsitoAddebito esito = provider.addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA_RIFIUTATA));
 
         assertThat(esito).isEqualTo(new EsitoAddebito.Rifiutato(MotivoRifiuto.CARTA_RIFIUTATA, "generic_decline",
                 "La banca ha rifiutato la carta.", "pi_rifiutato"));
+        STRIPE.verify(1, postRequestedFor(urlEqualTo("/v1/payment_intents"))
+                .withFormParam("payment_method", equalTo("pm_card_chargeDeclined")));
+    }
+
+    @Test
+    void iMetodiDiGinVaultDiventanoIdDiStripeSoloQui() {
+        // Conformist dentro Pagamenti: la traduzione nel modello di Stripe sta nell'adapter
+        assertThat(PagamentiStripe.idStripe(MetodoDiPagamento.CARTA_DI_PROVA)).isEqualTo("pm_card_visa");
+        assertThat(PagamentiStripe.idStripe(MetodoDiPagamento.CARTA_DI_PROVA_RIFIUTATA))
+                .isEqualTo("pm_card_chargeDeclined");
     }
 
     @Test
@@ -120,7 +131,7 @@ class PagamentiStripeTest {
         STRIPE.stubFor(post(urlEqualTo("/v1/payment_intents")).willReturn(okJson("""
                 {"id": "pi_3ds", "object": "payment_intent", "status": "requires_action"}""")));
 
-        EsitoAddebito esito = provider.addebita(richiesta("pm_card_authenticationRequired"));
+        EsitoAddebito esito = provider.addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA));
 
         assertThat(esito).isInstanceOfSatisfying(EsitoAddebito.Rifiutato.class, rifiuto -> {
             assertThat(rifiuto.motivo()).isEqualTo(MotivoRifiuto.AUTENTICAZIONE_RICHIESTA);
@@ -137,7 +148,7 @@ class PagamentiStripeTest {
                          "param": "payment_method",
                          "message": "No such PaymentMethod: 'pm_card_inesistente'"}}""")));
 
-        EsitoAddebito esito = provider.addebita(richiesta("pm_card_inesistente"));
+        EsitoAddebito esito = provider.addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA));
 
         assertThat(esito).isEqualTo(new EsitoAddebito.Rifiutato(MotivoRifiuto.RICHIESTA_NON_VALIDA,
                 "resource_missing", "Stripe non accetta la richiesta di pagamento (resource_missing).", null));
@@ -151,7 +162,7 @@ class PagamentiStripeTest {
                 .withBody("""
                         {"error": {"type": "api_error", "message": "Something went wrong on Stripe's end."}}""")));
 
-        assertThatThrownBy(() -> provider.addebita(richiesta("pm_card_visa")))
+        assertThatThrownBy(() -> provider.addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA)))
                 .isInstanceOf(ProviderNonDisponibile.class)
                 .hasMessageContaining("ApiException 500")
                 .hasMessageContaining("req_guasto")
@@ -165,7 +176,7 @@ class PagamentiStripeTest {
                         {"error": {"type": "invalid_request_error", "code": "rate_limit",
                          "message": "Too many requests hit the API too quickly."}}""")));
 
-        assertThatThrownBy(() -> provider.addebita(richiesta("pm_card_visa")))
+        assertThatThrownBy(() -> provider.addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA)))
                 .isInstanceOf(ProviderNonDisponibile.class);
     }
 
@@ -176,7 +187,7 @@ class PagamentiStripeTest {
                         {"error": {"type": "invalid_request_error",
                          "message": "Invalid API Key provided: sk_test_****test"}}""")));
 
-        assertThatThrownBy(() -> provider.addebita(richiesta("pm_card_visa")))
+        assertThatThrownBy(() -> provider.addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA)))
                 .isInstanceOf(ProviderNonDisponibile.class)
                 .hasMessageContaining("STRIPE_SECRET_KEY")
                 .hasMessageNotContaining("sk_test_")
@@ -189,7 +200,7 @@ class PagamentiStripeTest {
                 {"id": "pi_lento", "object": "payment_intent", "status": "succeeded"}""").withFixedDelay(2000)));
 
         long inizio = System.nanoTime();
-        assertThatThrownBy(() -> provider.addebita(richiesta("pm_card_visa")))
+        assertThatThrownBy(() -> provider.addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA)))
                 .isInstanceOf(ProviderNonDisponibile.class)
                 .hasMessageContaining("non raggiungibile");
         // 500 ms di attesa della risposta e nessun nuovo tentativo dentro l'SDK
@@ -202,7 +213,7 @@ class PagamentiStripeTest {
         STRIPE.stubFor(post(urlEqualTo("/v1/payment_intents")).willReturn(okJson("""
                 {"id": "pi_strano", "object": "payment_intent", "status": "processing"}""")));
 
-        assertThatThrownBy(() -> provider.addebita(richiesta("pm_card_visa")))
+        assertThatThrownBy(() -> provider.addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA)))
                 .isInstanceOf(ProviderNonDisponibile.class)
                 .hasMessageContaining("processing");
     }
@@ -213,7 +224,7 @@ class PagamentiStripeTest {
     void senzaChiaveNonChiamaStripe() {
         PagamentiStripe senzaChiave = conChiave("");
 
-        assertThatThrownBy(() -> senzaChiave.addebita(richiesta("pm_card_visa")))
+        assertThatThrownBy(() -> senzaChiave.addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA)))
                 .isInstanceOf(ProviderNonDisponibile.class)
                 .hasMessageContaining("STRIPE_SECRET_KEY");
         STRIPE.verify(0, anyRequestedFor(anyUrl()));

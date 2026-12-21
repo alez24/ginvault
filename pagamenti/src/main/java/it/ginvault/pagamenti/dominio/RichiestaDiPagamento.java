@@ -9,17 +9,15 @@ import java.util.regex.Pattern;
  * (il comando RichiestaPagamento su pagamenti.comandi, docs/eventi.md).
  *
  * @param acquirente       il "sub" di chi ha prenotato (es. "github:1234567"), solo per lo storico
- * @param importoCentesimi l'importo in centesimi, come lo vuole Stripe: 90,00 euro -> 9000
- * @param valuta           codice ISO in minuscolo, come lo vuole Stripe: "eur"
- * @param metodo           il metodo di pagamento di Stripe: in modalità test una carta di prova,
- *                         "pm_card_visa" (va a buon fine) o "pm_card_chargeDeclined" (rifiutata)
- * @param descrizione      la riga che compare nella dashboard di Stripe
+ * @param importoCentesimi l'importo in centesimi: 90,00 euro -> 9000
+ * @param valuta           codice ISO in minuscolo: "eur"
+ * @param metodo           il metodo di pagamento, nel linguaggio di GinVault (non gli id di Stripe:
+ *                         la traduzione la fa l'adapter PagamentiStripe)
+ * @param descrizione      la riga che compare nello storico del provider (la dashboard di Stripe)
  */
 public record RichiestaDiPagamento(UUID prenotazioneId, UUID edizioneId, String acquirente, long importoCentesimi,
-                                   String valuta, String metodo, String descrizione) {
+                                   String valuta, MetodoDiPagamento metodo, String descrizione) {
 
-    /** "pm_" e poi lettere, cifre e trattini bassi: gli id dei metodi di pagamento di Stripe. */
-    private static final Pattern METODO = Pattern.compile("pm_[A-Za-z0-9_]{1,60}");
     private static final Pattern VALUTA = Pattern.compile("[a-z]{3}");
 
     public RichiestaDiPagamento {
@@ -36,8 +34,8 @@ public record RichiestaDiPagamento(UUID prenotazioneId, UUID edizioneId, String 
         if (valuta == null || !VALUTA.matcher(valuta).matches()) {
             throw new IllegalArgumentException("Valuta non valida: " + valuta);
         }
-        if (metodo == null || !METODO.matcher(metodo).matches()) {
-            throw new IllegalArgumentException("Metodo di pagamento non valido: " + metodo);
+        if (metodo == null) {
+            throw new IllegalArgumentException("Serve il metodo di pagamento");
         }
         if (descrizione != null && descrizione.length() > 200) {
             descrizione = descrizione.substring(0, 200);

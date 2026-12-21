@@ -62,8 +62,8 @@ class PrenotazioniControllerTest {
     private static final UUID EDIZIONE = UUID.fromString("e0000000-0000-4000-8000-000000000001");
     private static final UUID PRENOTAZIONE = UUID.fromString("b0000000-0000-4000-8000-000000000001");
     private static final String DUE_BOTTIGLIE = "{\"bottiglie\": 2}";
-    private static final String VISA = "{\"metodo\": \"pm_card_visa\"}";
-    private static final List<String> MENU = List.of("pm_card_visa", "pm_card_chargeDeclined");
+    private static final String VISA = "{\"metodo\": \"CARTA_DI_PROVA\"}";
+    private static final List<String> MENU = List.of("CARTA_DI_PROVA", "CARTA_DI_PROVA_RIFIUTATA");
 
     @DynamicPropertySource
     static void puntaAllaJwksDiProva(DynamicPropertyRegistry registro) {
@@ -186,16 +186,16 @@ class PrenotazioniControllerTest {
 
     @Test
     void ilSocioPagaLaSuaPrenotazioneERiceve202() throws Exception {
-        when(servizio.paga(PRENOTAZIONE, "github:1001", "pm_card_visa")).thenReturn(vistaConPagamento());
+        when(servizio.paga(PRENOTAZIONE, "github:1001", "CARTA_DI_PROVA")).thenReturn(vistaConPagamento());
 
         paga("github:1001", "SOCIO", VISA)
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.stato").value("IN_ATTESA_PAGAMENTO"))
-                .andExpect(jsonPath("$.pagamento.metodo").value("pm_card_visa"))
+                .andExpect(jsonPath("$.pagamento.metodo").value("CARTA_DI_PROVA"))
                 .andExpect(jsonPath("$.pagamento.richiestoIl").value("2026-07-09T08:26:00Z"))
                 .andExpect(jsonPath("$.numeriBottiglia.length()").value(0));
 
-        verify(servizio).paga(PRENOTAZIONE, "github:1001", "pm_card_visa");
+        verify(servizio).paga(PRENOTAZIONE, "github:1001", "CARTA_DI_PROVA");
     }
 
     @Test
@@ -220,14 +220,14 @@ class PrenotazioniControllerTest {
 
     @Test
     void unaCartaFuoriDalMenuRisponde400ConLeCarteAccettate() throws Exception {
-        when(servizio.paga(PRENOTAZIONE, "github:1001", "pm_card_mastercard"))
-                .thenThrow(new MetodoNonAccettato("pm_card_mastercard", MENU));
+        when(servizio.paga(PRENOTAZIONE, "github:1001", "CARTA_SCONOSCIUTA"))
+                .thenThrow(new MetodoNonAccettato("CARTA_SCONOSCIUTA", MENU));
 
-        paga("github:1001", "SOCIO", "{\"metodo\": \"pm_card_mastercard\"}")
+        paga("github:1001", "SOCIO", "{\"metodo\": \"CARTA_SCONOSCIUTA\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Metodo di pagamento non accettato"))
-                .andExpect(jsonPath("$.metodiAccettati[0]").value("pm_card_visa"))
-                .andExpect(jsonPath("$.metodiAccettati[1]").value("pm_card_chargeDeclined"));
+                .andExpect(jsonPath("$.metodiAccettati[0]").value("CARTA_DI_PROVA"))
+                .andExpect(jsonPath("$.metodiAccettati[1]").value("CARTA_DI_PROVA_RIFIUTATA"));
     }
 
     @Test
@@ -262,7 +262,7 @@ class PrenotazioniControllerTest {
                     .andExpect(jsonPath("$.bottigliePerSocio").value(2))
                     .andExpect(jsonPath("$.prezzoSoci").value(45.00))
                     .andExpect(jsonPath("$.minutiPerPagare").value(15))
-                    .andExpect(jsonPath("$.metodiDiPagamento[1]").value("pm_card_chargeDeclined"));
+                    .andExpect(jsonPath("$.metodiDiPagamento[1]").value("CARTA_DI_PROVA_RIFIUTATA"));
         }
         mvc.perform(get("/regole-di-vendita")).andExpect(status().isUnauthorized());
     }
@@ -289,7 +289,7 @@ class PrenotazioniControllerTest {
 
     /** Pagamento chiesto due minuti dopo la prenotazione: l'esito non è ancora arrivato. */
     private static PrenotazioneVista vistaConPagamento() {
-        return vista(new PrenotazioneVista.Pagamento("pm_card_visa", Instant.parse("2026-07-09T08:26:00Z"), null,
+        return vista(new PrenotazioneVista.Pagamento("CARTA_DI_PROVA", Instant.parse("2026-07-09T08:26:00Z"), null,
                 null));
     }
 

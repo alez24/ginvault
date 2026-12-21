@@ -159,7 +159,8 @@ export function leggiEvento(busta: Busta): Evento | null {
         causa: testoFacoltativo(p, 'causa'),
       };
     case 'RimborsoEseguito':
-      versione1(busta);
+      // v2 rinomina solo riferimentoStripe in riferimentoProvider, che a Notifiche non serve
+      versioni(busta, 1, 2);
       return {
         tipo: busta.tipo,
         prenotazioneId: uuid(p, 'prenotazioneId'),
@@ -171,6 +172,12 @@ export function leggiEvento(busta: Busta): Evento | null {
       };
     default:
       return null;
+  }
+}
+
+function versioni(busta: Busta, ...lette: number[]): void {
+  if (!lette.includes(busta.versione)) {
+    throw new EventoNonValido(`${busta.tipo} versione ${busta.versione} non supportata`);
   }
 }
 

@@ -51,6 +51,24 @@ describe('Il lettore degli eventi', () => {
     assert.equal(leggiEvento(futura), null);
   });
 
+  it('legge RimborsoEseguito nella versione 1 (riferimentoStripe) e nella 2 (riferimentoProvider)', () => {
+    const rimborso = {
+      prenotazioneId: PRENOTAZIONE,
+      edizioneId: EDIZIONE,
+      acquirente: 'github:1234567',
+      importoCentesimi: 9000,
+      valuta: 'eur',
+      motivo: 'pagamento arrivato a prenotazione scaduta',
+    };
+    const atteso = { tipo: 'RimborsoEseguito', ...rimborso };
+    const v1 = leggiBusta(messaggio('RimborsoEseguito', { ...rimborso, riferimentoStripe: 're_1' }));
+    const v2 = leggiBusta(messaggio('RimborsoEseguito', { ...rimborso, riferimentoProvider: 're_1' }, { versione: 2 }));
+    assert.deepEqual(leggiEvento(v1), atteso);
+    assert.deepEqual(leggiEvento(v2), atteso);
+    const v3 = leggiBusta(messaggio('RimborsoEseguito', rimborso, { versione: 3 }));
+    assert.throws(() => leggiEvento(v3), EventoNonValido);
+  });
+
   it('i messaggi illeggibili sono EventoNonValido', () => {
     const casi: [string, string | null][] = [
       ['vuoto', null],

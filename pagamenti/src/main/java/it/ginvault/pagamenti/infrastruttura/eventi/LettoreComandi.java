@@ -3,6 +3,7 @@ package it.ginvault.pagamenti.infrastruttura.eventi;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,6 +12,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import it.ginvault.pagamenti.dominio.MetodoDiPagamento;
 import it.ginvault.pagamenti.dominio.RichiestaDiPagamento;
 
 import org.springframework.stereotype.Component;
@@ -65,30 +67,58 @@ class LettoreComandi {
         return new Busta(eventId, tipo.asText(), versione.intValue(), istante(radice, "occorsoIl"), payload);
     }
 
+    /**
+     * RichiestaPagamento v1 o v2. Cambia solo il campo "metodo":
+     *  - v2: il metodo di GinVault (MetodoDiPagamento: CARTA_DI_PROVA, CARTA_DI_PROVA_RIFIUTATA);
+     *  - v1: l'id di Stripe (pm_card_visa, pm_card_chargeDeclined), che faceva uscire il
+     *    modello di Stripe da Pagamenti. Si legge ancora, per i comandi scritti da un
+     *    Edizioni non aggiornato o rimasti nel topic, e si traduce subito qui.
+     */
     RichiestaDiPagamento richiestaPagamento(Busta busta) {
-        RichiestaPagamentoV1 comando = payload(busta, 1, RichiestaPagamentoV1.class);
+        RichiestaPagamento comando = payload(busta, RichiestaPagamento.class, 1, 2);
         richiesti(busta, "prenotazioneId", comando.prenotazioneId(), "edizioneId", comando.edizioneId(),
                 "acquirente", comando.acquirente(), "importoCentesimi", comando.importoCentesimi(),
                 "valuta", comando.valuta(), "metodo", comando.metodo());
+        MetodoDiPagamento metodo = busta.versione() == 1 ? daIdStripe(busta, comando.metodo())
+                : metodo(busta, comando.metodo());
         try {
             return new RichiestaDiPagamento(comando.prenotazioneId(), comando.edizioneId(), comando.acquirente(),
-                    comando.importoCentesimi(), comando.valuta(), comando.metodo(), comando.descrizione());
+                    comando.importoCentesimi(), comando.valuta(), metodo, comando.descrizione());
         } catch (IllegalArgumentException errore) {
             throw new ComandoNonValido("RichiestaPagamento non valida (eventId " + busta.eventId() + "): "
                     + errore.getMessage());
         }
     }
 
+    private static MetodoDiPagamento metodo(Busta busta, String metodo) {
+        try {
+            return MetodoDiPagamento.valueOf(metodo);
+        } catch (IllegalArgumentException sconosciuto) {
+            throw new ComandoNonValido("RichiestaPagamento con un metodo di pagamento sconosciuto: " + metodo
+                    + " (eventId " + busta.eventId() + ")");
+        }
+    }
+
+    /** Solo per la versione 1: le due carte di prova che il menu di Edizioni offriva. */
+    private static MetodoDiPagamento daIdStripe(Busta busta, String idStripe) {
+        return switch (idStripe) {
+            case "pm_card_visa" -> MetodoDiPagamento.CARTA_DI_PROVA;
+            case "pm_card_chargeDeclined" -> MetodoDiPagamento.CARTA_DI_PROVA_RIFIUTATA;
+            default -> throw new ComandoNonValido("RichiestaPagamento v1 con un metodo che Pagamenti non offre: "
+                    + idStripe + " (eventId " + busta.eventId() + ")");
+        };
+    }
+
     RichiestaRimborsoV1 richiestaRimborso(Busta busta) {
-        RichiestaRimborsoV1 comando = payload(busta, 1, RichiestaRimborsoV1.class);
+        RichiestaRimborsoV1 comando = payload(busta, RichiestaRimborsoV1.class, 1);
         richiesti(busta, "prenotazioneId", comando.prenotazioneId());
         return comando;
     }
 
-    private <T> T payload(Busta busta, int versioneLetta, Class<T> classe) {
-        if (busta.versione() != versioneLetta) {
+    private <T> T payload(Busta busta, Class<T> classe, int... versioniLette) {
+        if (Arrays.stream(versioniLette).noneMatch(versione -> versione == busta.versione())) {
             throw new ComandoNonValido(busta.tipo() + " versione " + busta.versione() + " non supportata: Pagamenti"
-                    + " legge la versione " + versioneLetta + " (eventId " + busta.eventId() + ")");
+                    + " legge le versioni " + Arrays.toString(versioniLette) + " (eventId " + busta.eventId() + ")");
         }
         try {
             return json.treeToValue(busta.payload(), classe);
@@ -141,12 +171,13 @@ class LettoreComandi {
     }
 
     /**
-     * RichiestaPagamento v1, da Edizioni: addebitare una prenotazione.
+     * RichiestaPagamento v1 e v2, da Edizioni: addebitare una prenotazione. Le
+     * due versioni hanno gli stessi campi; cambia il significato di "metodo".
      *
      * @param importoCentesimi 2 bottiglie a 45,00 euro -> 9000
-     * @param metodo           la carta di prova scelta nel menu: pm_card_visa o pm_card_chargeDeclined
+     * @param metodo           v2: CARTA_DI_PROVA o CARTA_DI_PROVA_RIFIUTATA; v1: pm_card_visa o pm_card_chargeDeclined
      */
-    record RichiestaPagamentoV1(UUID prenotazioneId, UUID edizioneId, String acquirente, Long importoCentesimi,
+    record RichiestaPagamento(UUID prenotazioneId, UUID edizioneId, String acquirente, Long importoCentesimi,
                                 String valuta, String metodo, String descrizione) {
     }
 

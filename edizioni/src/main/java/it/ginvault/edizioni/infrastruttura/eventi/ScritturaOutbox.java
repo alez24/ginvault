@@ -99,8 +99,8 @@ public class ScritturaOutbox {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void pagamentoRichiesto(PagamentoRichiesto evento) {
-        scrivi(ConfigurazioneKafka.COMANDI_PAGAMENTI, evento.prenotazioneId(), "RichiestaPagamento", 1,
-                evento.occorsoIl(), new RichiestaPagamentoV1(evento.prenotazioneId(), evento.edizioneId(),
+        scrivi(ConfigurazioneKafka.COMANDI_PAGAMENTI, evento.prenotazioneId(), "RichiestaPagamento", 2,
+                evento.occorsoIl(), new RichiestaPagamentoV2(evento.prenotazioneId(), evento.edizioneId(),
                         evento.acquirente(), evento.importoCentesimi(), evento.valuta(), evento.metodo(),
                         evento.descrizione()));
     }
@@ -192,10 +192,12 @@ public class ScritturaOutbox {
     }
 
     /**
-     * Il comando RichiestaPagamento, versione 1: il contratto lo fissa
+     * Il comando RichiestaPagamento, versione 2: il contratto lo fissa
      * Pagamenti (docs/eventi.md). Importo in centesimi: 2 bottiglie a 45,00 -> 9000.
+     * Dalla versione 2 "metodo" è nel linguaggio di GinVault (CARTA_DI_PROVA,
+     * CARTA_DI_PROVA_RIFIUTATA); nella 1 era l'id di Stripe (pm_card_visa).
      */
-    record RichiestaPagamentoV1(UUID prenotazioneId, UUID edizioneId, String acquirente, long importoCentesimi,
+    record RichiestaPagamentoV2(UUID prenotazioneId, UUID edizioneId, String acquirente, long importoCentesimi,
                                 String valuta, String metodo, String descrizione) {
     }
 
