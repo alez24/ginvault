@@ -64,15 +64,18 @@ services:
   # DATABASE - un'istanza PostgreSQL per microservizio
   # ===========================================================================
   # Al primo avvio (volume vuoto) l'immagine postgres crea utente e database
-  # indicati da POSTGRES_USER / POSTGRES_DB. Le credenziali sono di sviluppo:
-  # i DB non sono esposti all'host. I segreti veri (es. OAuth) andranno in .env.
+  # indicati da POSTGRES_USER / POSTGRES_DB, con la password POSTGRES_PASSWORD.
+  # Le password NON sono scritte qui: arrivano dal file .env (<SERVIZIO>_DB_PASSWORD,
+  # vedi .env.example), e la stessa variabile la ricevono il DB e il suo servizio.
+  # Postgres usa la password solo quando inizializza il volume: per cambiarla
+  # dopo, "docker compose down -v" (cancella i dati) e di nuovo "up".
 
   edizioni-db:
     <<: *postgres
     environment:
       POSTGRES_DB: edizioni
       POSTGRES_USER: edizioni
-      POSTGRES_PASSWORD: edizioni
+      POSTGRES_PASSWORD: ${EDIZIONI_DB_PASSWORD:?manca in .env - vedi .env.example}
     volumes:
       # Volume con nome: i dati sopravvivono a "docker compose down"
       - edizioni-db-data:/var/lib/postgresql/data
@@ -84,7 +87,7 @@ services:
     environment:
       POSTGRES_DB: ricette
       POSTGRES_USER: ricette
-      POSTGRES_PASSWORD: ricette
+      POSTGRES_PASSWORD: ${RICETTE_DB_PASSWORD:?manca in .env - vedi .env.example}
     volumes:
       - ricette-db-data:/var/lib/postgresql/data
     networks:
@@ -95,7 +98,7 @@ services:
     environment:
       POSTGRES_DB: produzione
       POSTGRES_USER: produzione
-      POSTGRES_PASSWORD: produzione
+      POSTGRES_PASSWORD: ${PRODUZIONE_DB_PASSWORD:?manca in .env - vedi .env.example}
     volumes:
       - produzione-db-data:/var/lib/postgresql/data
     networks:
@@ -106,7 +109,7 @@ services:
     environment:
       POSTGRES_DB: magazzino
       POSTGRES_USER: magazzino
-      POSTGRES_PASSWORD: magazzino
+      POSTGRES_PASSWORD: ${MAGAZZINO_DB_PASSWORD:?manca in .env - vedi .env.example}
     volumes:
       - magazzino-db-data:/var/lib/postgresql/data
     networks:
@@ -117,7 +120,7 @@ services:
     environment:
       POSTGRES_DB: pagamenti
       POSTGRES_USER: pagamenti
-      POSTGRES_PASSWORD: pagamenti
+      POSTGRES_PASSWORD: ${PAGAMENTI_DB_PASSWORD:?manca in .env - vedi .env.example}
     volumes:
       - pagamenti-db-data:/var/lib/postgresql/data
     networks:
@@ -128,7 +131,7 @@ services:
     environment:
       POSTGRES_DB: notifiche
       POSTGRES_USER: notifiche
-      POSTGRES_PASSWORD: notifiche
+      POSTGRES_PASSWORD: ${NOTIFICHE_DB_PASSWORD:?manca in .env - vedi .env.example}
     volumes:
       - notifiche-db-data:/var/lib/postgresql/data
     networks:
@@ -264,7 +267,7 @@ services:
       DB_PORT: 5432
       DB_NAME: edizioni
       DB_USER: edizioni
-      DB_PASSWORD: edizioni
+      DB_PASSWORD: ${EDIZIONI_DB_PASSWORD:?manca in .env}
       JWKS_URI: http://gateway:8080/.well-known/jwks.json
       # Edizioni chiama Ricette direttamente (rete "backend", senza gateway) per
       # validare la formulazione. Niente depends_on: se Ricette è giù, Edizioni
@@ -300,7 +303,7 @@ services:
       DB_PORT: 5432
       DB_NAME: ricette
       DB_USER: ricette
-      DB_PASSWORD: ricette
+      DB_PASSWORD: ${RICETTE_DB_PASSWORD:?manca in .env}
       JWKS_URI: http://gateway:8080/.well-known/jwks.json
     depends_on:
       ricette-db:
@@ -324,7 +327,7 @@ services:
       DB_PORT: 5432
       DB_NAME: produzione
       DB_USER: produzione
-      DB_PASSWORD: produzione
+      DB_PASSWORD: ${PRODUZIONE_DB_PASSWORD:?manca in .env}
       JWKS_URI: http://gateway:8080/.well-known/jwks.json
       # Legge edizioni.eventi e magazzino.eventi (consumer group "produzione"),
       # pubblica ResaRicalcolata su produzione.eventi e gli scarti su produzione.dlt
@@ -360,7 +363,7 @@ services:
       DB_PORT: 5432
       DB_NAME: magazzino
       DB_USER: magazzino
-      DB_PASSWORD: magazzino
+      DB_PASSWORD: ${MAGAZZINO_DB_PASSWORD:?manca in .env}
       JWKS_URI: http://gateway:8080/.well-known/jwks.json
       # Pubblica ConsegnaRegistrata su magazzino.eventi, dalla tabella outbox
       KAFKA_BOOTSTRAP: kafka:9092
@@ -391,7 +394,7 @@ services:
       DB_PORT: 5432
       DB_NAME: pagamenti
       DB_USER: pagamenti
-      DB_PASSWORD: pagamenti
+      DB_PASSWORD: ${PAGAMENTI_DB_PASSWORD:?manca in .env}
       JWKS_URI: http://gateway:8080/.well-known/jwks.json
       # Legge pagamenti.comandi (consumer group "pagamenti"), pubblica gli esiti
       # su pagamenti.esiti e gli scarti su pagamenti.dlt
@@ -430,7 +433,7 @@ services:
       DB_PORT: 5432
       DB_NAME: notifiche
       DB_USER: notifiche
-      DB_PASSWORD: notifiche
+      DB_PASSWORD: ${NOTIFICHE_DB_PASSWORD:?manca in .env}
       JWKS_URI: http://gateway:8080/.well-known/jwks.json
       # Gli scarti vanno in notifiche.dlt
       KAFKA_BOOTSTRAP: kafka:9092
