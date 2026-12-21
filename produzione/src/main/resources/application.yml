@@ -17,7 +17,10 @@ spring:
     # Database PRIVATO di questo servizio: nessun altro servizio lo usa
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5443}/${DB_NAME:produzione}
     username: ${DB_USER:produzione}
-    password: ${DB_PASSWORD:produzione}
+    # Nessuna password di default scritta qui: arriva da DB_PASSWORD (Compose la
+    # prende dal .env, Kubernetes dal Secret <servizio>-db; da IntelliJ va messa
+    # nella Run configuration)
+    password: ${DB_PASSWORD:}
 
   jpa:
     hibernate:
