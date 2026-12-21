@@ -1,0 +1,7 @@
+%% State machine dell'Edizione (stato calcolato, non salvato: Edizione.stato(adesso)).
+%% Ricavato da: edizioni/.../dominio/StatoEdizione.java, Edizione.java (stato, apriVendita, applicaResa)
+stateDiagram-v2
+    [*] --> IN_PRELAZIONE : nuova() / EdizioneCreata
+    IN_PRELAZIONE --> IN_VENDITA : fine prelazione o apriVendita()
+    IN_VENDITA --> ESAURITA : quota ONLINE senza bottiglie libere
+    ESAURITA --> IN_VENDITA : prenotazione annullata o TiraturaAumentata

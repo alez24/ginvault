@@ -1,0 +1,43 @@
+%% Architettura complessiva: implementato, mock, ignorato.
+%% Ricavato da: docker-compose.yml, k8s/ingress.yaml, gateway/src/main/resources/application.yml,
+%% edizioni/.../infrastruttura/ricette/CatalogoRicetteRest.java, giacenze-api/src/main/proto/giacenze.proto,
+%% docs/eventi.md, edizioni/.../infrastruttura/club/ClubPreimpostato.java, pagamenti/.../stripe/PagamentiStripe.java
+flowchart TB
+    Browser(["Browser · React"])
+    Ingress["Ingress nginx (K8s)<br/>nginx del front-end (Compose)"]
+    FE["Front-end<br/>React + nginx"]
+    GW["Gateway BFF<br/>Spring Cloud Gateway<br/>OAuth2 · sessione · JWT RS256"]
+    OAuth["Google · GitHub<br/>(OAuth2)"]
+    Stripe["Stripe<br/>(modalità test)"]
+
+    subgraph Servizi["Microservizi · un PostgreSQL ciascuno"]
+        RIC["Ricette"]
+        EDI["Edizioni<br/>+ Club (mock)"]
+        PRO["Produzione"]
+        MAG["Magazzino"]
+        NOT["Notifiche<br/>NestJS · tecnico"]
+        PAG["Pagamenti<br/>adattatore"]
+    end
+
+    Kafka[["Kafka KRaft<br/>edizioni · magazzino · produzione · pagamenti"]]
+
+    Carta["Coltivazione · Qualità · Commerciale<br/>solo su carta"]
+    Fisco["Software fiscale<br/>ignorato"]
+
+    Browser -->|REST/HTTP| Ingress
+    Ingress -->|pagine| FE
+    Ingress -->|/api /auth /oauth2 /login /logout| GW
+    GW -.->|OAuth2| OAuth
+    GW -->|REST + JWT| RIC & EDI & PRO & MAG & NOT & PAG
+    EDI -->|REST sync, timeout 2 s<br/>circuit breaker Istio| RIC
+    PRO <-->|gRPC Giacenze| MAG
+    EDI <-.->|eventi| Kafka
+    PRO <-.->|eventi| Kafka
+    MAG -.->|eventi| Kafka
+    PAG <-.->|comandi / esiti| Kafka
+    Kafka -.->|eventi| NOT
+    NOT -.->|WebSocket via gateway| Browser
+    PAG -->|HTTPS| Stripe
+
+    classDef carta stroke-dasharray: 5 5
+    class Carta,Fisco carta

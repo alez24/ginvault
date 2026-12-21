@@ -1,0 +1,24 @@
+%% Context map: relazioni tra bounded context (DDD strategico).
+%% Ricavato da: presentazione/GinVault_Project_Review_2.pdf (slide 5), edizioni/.../dominio/CatalogoRicette.java (ACL),
+%% giacenze-api/src/main/proto/giacenze.proto (partnership), docs/eventi.md (published language),
+%% pagamenti/.../stripe/PagamentiStripe.java + pagamenti/.../dominio/MetodoDiPagamento.java (conformist confinato),
+%% edizioni/.../dominio/Club.java (ACL verso il mock)
+flowchart LR
+    RIC["Ricette<br/>(core)"]
+    EDI["Edizioni<br/>(core)"]
+    PRO["Produzione<br/>(core/support)"]
+    MAG["Magazzino<br/>(support)"]
+    PAG["Pagamenti<br/>(generic, adattatore)"]
+    STR["Stripe<br/>(esterno)"]
+    CLUB["Club ed eventi<br/>(mock)"]
+    NOT["Notifiche<br/>(tecnico)"]
+
+    RIC -->|"U/D · Customer/Supplier<br/>Edizioni: ACL CatalogoRicette"| EDI
+    PRO <-->|"Partnership<br/>giacenze.proto"| MAG
+    EDI <-->|"Published language<br/>eventi JSON versionati"| PRO
+    MAG -->|"Published language"| PRO
+    STR -->|"Conformist<br/>solo dentro Pagamenti"| PAG
+    PAG <-->|"comandi / esiti v2"| EDI
+    CLUB -->|"ACL: interfaccia Club"| EDI
+    EDI -->|"eventi"| NOT
+    PAG -->|"esiti"| NOT

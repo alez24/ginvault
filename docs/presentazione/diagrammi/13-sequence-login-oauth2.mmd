@@ -1,0 +1,25 @@
+%% Sequence del login OAuth2 e dell'inoltro del JWT (pattern BFF).
+%% Ricavato da: gateway/.../sicurezza/SecurityConfig.java, UtentiOAuth2Config.java, AssegnazioneRuoli.java,
+%% gateway/.../jwt/InoltroJwtFilter.java, EmettitoreJwt.java, JwksController.java, edizioni/.../sicurezza/SecurityConfig.java
+sequenceDiagram
+    autonumber
+    actor U as Utente
+    participant B as Browser
+    participant GW as Gateway BFF
+    participant P as Google / GitHub
+    participant S as Servizio (resource server)
+    U->>B: clic «Accedi con GitHub»
+    B->>GW: GET /oauth2/authorization/github
+    GW-->>B: 302 verso il provider
+    B->>P: login e consenso
+    P-->>B: 302 /login/oauth2/code/github?code=...
+    B->>GW: code
+    GW->>P: scambio code → token (client_secret)
+    GW->>GW: ruoli dagli elenchi RUOLI_* (default CLIENTE)
+    GW-->>B: cookie SESSION (HttpOnly) + XSRF-TOKEN
+    B->>GW: GET /api/edizioni/edizioni (cookie)
+    GW->>GW: firma JWT RS256 5 min (sub, roles)
+    GW->>S: Authorization: Bearer JWT
+    S->>GW: GET /.well-known/jwks.json (prima volta)
+    S->>S: verifica firma, iss, scadenza · @PreAuthorize sui ruoli
+    S-->>B: 200 / 403

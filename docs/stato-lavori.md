@@ -137,6 +137,22 @@ e i punti aperti sono stati chiusi così.
   raccolto scarso, state machine di Prenotazione ed Edizione, Kafka, gRPC.
 - **Le presentazioni** delle Project Review 1 e 2 sono in `presentazione/`;
   lì andrà anche la terza, quella finale.
+- **Verifica sulle slide di lezione** (21 dicembre, seconda parte):
+  - Stripe non compare in nessuna slide del corso (`01_slide_teoria/`): vale
+    come servizio di terze parti «non visto a lezione» (manca solo la conferma
+    che non sia stato citato a voce);
+  - **creazione dell'edizione idempotente**: l'esempio Ordini/Tavoli della
+    lezione sul circuit breaker (timeout dopo un'operazione già fatta) è il
+    nostro Edizioni → Ricette. L'id dell'edizione ora è deterministico
+    (`RiferimentoFormulazione.idDellEdizione`): dopo un esito incerto, riprovare
+    completa la creazione invece di lasciare la formulazione «usata» da
+    un'edizione mai salvata;
+  - **nessuna password di default** negli `application.yml` e in
+    `notifiche/src/configurazione.ts`;
+  - Redis per rendere stateless il gateway (slide 08a) resta un plus non fatto.
+- **Materiale per la discussione** in [`presentazione/`](presentazione/README.md):
+  analisi, checklist, indice delle slide, diagrammi (Mermaid e PNG), demo,
+  domande sul codice, cose da sistemare.
 - **Test** (21 dicembre): Pagamenti 45 (3 saltati: Stripe vero), Edizioni 143,
   gateway 35, Notifiche 20, front-end 106, tutti verdi. Un test di
   `EdizioniIntegrazioneTest` è fallito una volta per un timeout di 2 s del

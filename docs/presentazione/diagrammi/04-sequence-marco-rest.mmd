@@ -1,0 +1,22 @@
+%% Sequence diagram, flusso sincrono REST: Marco crea l'edizione (composition).
+%% Ricavato da: edizioni/.../applicazione/ServizioEdizioni.java (crea), edizioni/.../infrastruttura/ricette/CatalogoRicetteRest.java,
+%% gateway/.../jwt/InoltroJwtFilter.java, k8s/istio/circuit-breaker-ricette.yaml, ricette/.../api/FormulazioniController.java
+sequenceDiagram
+    autonumber
+    actor Marco as Marco (DISTILLATORE)
+    participant GW as Gateway BFF
+    participant ED as Edizioni
+    participant CB as Envoy (Istio)
+    participant RI as Ricette
+    Marco->>GW: POST /api/edizioni/edizioni (cookie SESSION + X-XSRF-TOKEN)
+    GW->>ED: POST /edizioni (Bearer JWT di 5 min)
+    ED->>CB: GET /formulazioni/{id} (stesso JWT, timeout 2 s)
+    CB->>RI: GET /formulazioni/{id}
+    RI-->>ED: 200 SCELTA, versione 2, 20 g di lavanda
+    ED->>ED: ACL → FormulazioneInCatalogo · Edizione.nuova(): 600 bottiglie
+    ED->>RI: POST /formulazioni/{id}/utilizzo {edizioneId deterministico}
+    RI-->>ED: 200 USATA
+    ED->>ED: INSERT edizione + outbox EdizioneCreata (stessa transazione)
+    ED-->>GW: 201
+    GW-->>Marco: 201
+    Note over ED,RI: Ricette giù o lento: 503, nessuna edizione.<br/>Esito incerto: riprovare è innocuo (stesso id).<br/>Su K8s il circuit breaker risponde 503 subito.
