@@ -298,16 +298,21 @@ Marco ──POST /api/edizioni/edizioni──▶ gateway ──JWT──▶ ediz
 | Ricette spento, irraggiungibile o oltre i 2 s           | 503 + `Retry-After`, messaggio chiaro, nessuno stack trace | no |
 | Ricette fermo per Istio: 502, 503 o 504 del sidecar     | 503 + `Retry-After`, "Ricette non è disponibile in questo momento" | no |
 | nessun JWT / ruolo diverso da DISTILLATORE              | 401 / 403 (Ricette non viene chiamato) | no |
+| ripetuta dopo un 503 con esito incerto (Ricette l'aveva già segnata per **questa** edizione) | 201: la creazione si completa | sì |
 
 **Limiti, voluti per ora:**
 
 - **Le due chiamate sincrone non sono transazionali.** Ricette può segnare la
   formulazione USATA e poi Edizioni non riuscire a salvare l'edizione: database
-  giù, vincolo violato, timeout sulla risposta di `/utilizzo`. In quel caso la
-  formulazione resta "usata" da un'edizione che non esiste, e va sistemata a
-  mano. Con Kafka diventerà una **SAGA**: Edizioni salva l'edizione e pubblica
-  l'evento `EdizioneCreata`, Ricette la segna USATA. Se Ricette non può, pubblica
-  un evento che fa annullare l'edizione (compensazione).
+  giù o timeout sulla risposta di `/utilizzo`. L'esito per Marco è incerto
+  (503), ma **riprovare è innocuo**: l'id dell'edizione non è casuale, dipende
+  solo da formulazione e versione (`RiferimentoFormulazione.idDellEdizione`).
+  Al nuovo tentativo Ricette dice «USATA da questa edizione», `/utilizzo` si
+  ripete senza conflitto e il salvataggio si completa. È la soluzione delle
+  slide sul circuit breaker per un timeout dopo un'operazione già eseguita:
+  rendere idempotente l'operazione da ripetere. Un'alternativa più robusta
+  sarebbe una **SAGA** con Kafka (Edizioni salva e pubblica `EdizioneCreata`,
+  Ricette la segna USATA o fa annullare l'edizione).
 - **Niente circuit breaker nel codice: lo fa Istio.** Su Kubernetes timeout,
   un retry sull'altra replica di Ricette e *outlier detection* sono
   configurazione del sidecar Envoy di Edizioni (vedi
@@ -847,6 +852,9 @@ avviato in IntelliJ.
   - il bilanciamento è per connessione, e va bene con una replica;
   - in Compose la porta 9084 non è filtrata per porta: la protegge solo il JWT.
 - **Edizioni → Ricette non è transazionale**: vedi
-  [Edizioni chiama Ricette](#edizioni-chiama-ricette-validazione-rest).
-  Arriverà la SAGA con Kafka (`EdizioneCreata`). Il circuit breaker c'è solo su
+  [Edizioni chiama Ricette](#edizioni-chiama-ricette-validazione-rest). Un
+  timeout dopo che Ricette ha segnato la formulazione lascia l'esito incerto
+  (503), ma riprovare è innocuo: l'id dell'edizione è deterministico
+  (`RiferimentoFormulazione.idDellEdizione`), quindi Ricette vede la stessa
+  edizione e la creazione si completa. Il circuit breaker c'è solo su
   Kubernetes, con Istio; in Compose no.

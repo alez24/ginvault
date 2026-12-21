@@ -62,10 +62,14 @@ public class ServizioEdizioni {
      * Ricette spento o in timeout al passo 1 o 3 -> 503 e nessuna edizione.
      *
      * NON TRANSAZIONALE nel suo insieme. Le due chiamate a Ricette e il salvataggio qui non sono
-     * un'unica transazione: Ricette può segnare la formulazione USATA e poi il
-     * salvataggio di Edizioni fallire (database giù, vincolo unique). In quel
-     * caso la formulazione resta "usata" da un'edizione che non esiste, e va
-     * sistemata a mano. Il metodo volutamente NON è @Transactional: una
+     * un'unica transazione: Ricette può segnare la formulazione USATA e poi la
+     * risposta perdersi (timeout -> 503) o il salvataggio di Edizioni fallire
+     * (database giù). L'esito è incerto, ma RIPETERE È INNOCUO: l'id
+     * dell'edizione dipende solo da formulazione e versione
+     * (RiferimentoFormulazione.idDellEdizione), quindi al nuovo tentativo
+     * Ricette vede la stessa edizione, l'utilizzo si ripete senza conflitto e
+     * il salvataggio si completa. Se l'edizione era già stata salvata, il
+     * secondo tentativo risponde 409 (vincolo unique). Il metodo volutamente NON è @Transactional: una
      * transazione del database non annullerebbe comunque la POST già fatta a
      * Ricette, e terrebbe occupata una connessione mentre si aspetta la rete.
      * La transazione c'è solo al passo 4 (TransactionTemplate): serve perché
