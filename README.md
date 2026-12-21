@@ -88,7 +88,7 @@ Il piano completo è in [`docs/piano.md`](docs/piano.md).
 ginvault/
 ├── docker-compose.yml            # tutto il sistema (production mode)
 ├── docker-compose.override.yml   # solo sviluppo: porte dei DB sul portatile
-├── .env.example                  # modello del file .env (segreti OAuth, ruoli)
+├── .env.example                  # modello del file .env (segreti OAuth, ruoli, Stripe, password dei DB)
 ├── edizioni/                     # un progetto Maven indipendente per servizio
 │   ├── pom.xml
 │   ├── Dockerfile
@@ -99,7 +99,9 @@ ginvault/
 ├── notifiche/                    # NestJS
 ├── k8s/                          # manifest Kubernetes (Minikube): vedi k8s/README.md
 ├── frontend/                     # React + Vite, servito da nginx: vedi frontend/README.md
-└── docs/                         # piano.md, eventi.md (topic ed eventi), grpc.md, stato-lavori.md, demo
+├── docs/                         # piano.md, eventi.md (topic ed eventi), grpc.md, diagrammi.md (UML),
+│                                 # stato-lavori.md, demo
+└── presentazione/                # le slide delle Project Review (1, 2 e la finale)
 ```
 
 ## Prerequisiti
@@ -107,7 +109,8 @@ ginvault/
 - **Docker Desktop** avviato. Tutto lo stack occupa circa **2,1 GB di RAM**.
 - Non servono né Java né Maven né Node installati: la compilazione avviene
   dentro i container (Dockerfile multi-stage).
-- **Un file `.env`** con le credenziali OAuth (vedi sotto). Senza `.env`,
+- **Un file `.env`** con le credenziali OAuth e le password dei database (vedi
+  sotto). Senza `.env`,
   `docker compose` si ferma subito con il messaggio
   `required variable GOOGLE_CLIENT_ID is missing a value`.
   Vale per **ogni** comando `docker compose`, anche `logs` ed `exec`.
@@ -142,6 +145,12 @@ ginvault/
    Un utente può avere più ruoli. Chi non è in nessun elenco è **CLIENTE**.
    I ruoli vengono letti al login: dopo averli cambiati bisogna riavviare il
    gateway (`docker compose up -d gateway`) e rifare il login.
+5. **Password dei database**: una per ogni `<SERVIZIO>_DB_PASSWORD` (per
+   esempio `openssl rand -base64 18`). Non sono scritte in `docker-compose.yml`:
+   le ricevono il container Postgres e il suo servizio. Postgres le legge solo
+   quando crea il volume: con i volumi creati prima di queste variabili la
+   password è il nome del servizio (`edizioni`, `ricette`, ...), quindi o si
+   scrive quella, o si riparte da zero con `docker compose down -v`.
 
 ## Avvio
 
@@ -267,8 +276,10 @@ Marco ──POST /api/edizioni/edizioni──▶ gateway ──JWT──▶ ediz
   `CatalogoRicette` e il suo modello (`FormulazioneInCatalogo`). URL, JSON e
   codici HTTP di Ricette li conosce solo l'adapter `CatalogoRicetteRest`.
 - **Cosa conserva l'Edizione.** Della formulazione tiene il riferimento
-  (id + versione) e un solo dato: i grammi di botanica di stagione per
-  bottiglia, che servono per la tiratura. Le dosi non le copia. Copiare quel
+  (id + versione) e i grammi di botanica di stagione per bottiglia, che servono
+  per la tiratura; in più il nome della botanica di stagione, che è anche la
+  parola comune con Produzione e Magazzino (la chiave dei kg). Le dosi non le
+  copia. Copiare quel
   dato è sicuro e utile:
   - **la versione è immutabile:** in Ricette una versione non si modifica mai
     (se ne crea una nuova), quindi la copia non può diventare vecchia;
@@ -576,7 +587,7 @@ Dal gateway: `/api/edizioni/...`.
 | `GET /regole-di-vendita` | tutti | prezzi (45 € in prelazione, 52 € online), bottiglie per persona (2 e 6), 15 minuti per pagare, le carte di prova |
 | `POST /edizioni/{id}/prenotazioni` | SOCIO, CLIENTE | `{"bottiglie": 2}`: 201, da pagare entro 15 minuti; 409 con `motivo` (`PRELAZIONE_DEI_SOCI`, `LIMITE_PER_PERSONA`, `QUOTA_ESAURITA`) |
 | `GET /prenotazioni`, `GET /prenotazioni/{id}` | SOCIO, CLIENTE | solo le proprie (404 per quelle degli altri), con pagamento, numeri di bottiglia, annullamento e rimborso |
-| `POST /prenotazioni/{id}/pagamento` | SOCIO, CLIENTE | `{"metodo": "pm_card_visa"}` o `pm_card_chargeDeclined`: 202; 400 per una carta fuori dal menu; 409 `PAGAMENTO_GIA_RICHIESTO`, `PRENOTAZIONE_SCADUTA`, `PRENOTAZIONE_CHIUSA` |
+| `POST /prenotazioni/{id}/pagamento` | SOCIO, CLIENTE | `{"metodo": "CARTA_DI_PROVA"}` o `CARTA_DI_PROVA_RIFIUTATA`: 202; 400 per una carta fuori dal menu; 409 `PAGAMENTO_GIA_RICHIESTO`, `PRENOTAZIONE_SCADUTA`, `PRENOTAZIONE_CHIUSA` |
 | `POST /edizioni/{id}/vendita` | DISTILLATORE | chiude la prelazione prima dei 7 giorni |
 
 **Edizioni:**
@@ -612,6 +623,12 @@ Dal gateway: `/api/edizioni/...`.
 - WebSocket `/api/notifiche/avvisi`: il gateway aggiunge il JWT all'handshake
   e Notifiche lo verifica. Chiude con 4401 se manca, con 4001 quando scade
   (dopo 5 minuti: il front-end si ricollega), e manda un `ping` ogni 25 s;
+- contro il *Cross-Site WebSocket Hijacking* il gateway controlla l'header
+  `Origin` dell'handshake (`OriginWebSocketFilter`): solo le pagine di GinVault
+  (`http://localhost`, e `http://localhost:5173` per il dev server di Vite,
+  `WEBSOCKET_ORIGINI_AMMESSE`) aprono il WebSocket; un altro sito riceve 403
+  prima che il gateway firmi il JWT. Il cookie di sessione partirebbe anche da
+  un altro sito, l'`Origin` invece la pagina non la può falsificare;
 - con più repliche (2 su Kubernetes) ogni notifica fa un `NOTIFY` su
   `notifiche-db`, e ogni replica la consegna ai WebSocket che ha lei.
 
@@ -742,8 +759,10 @@ docker compose exec edizioni-db psql -U edizioni -d edizioni
 
 In modalità sviluppo i DB sono raggiungibili anche dal portatile, solo su
 `127.0.0.1` (non dalla rete Wi-Fi): `localhost:5441` (edizioni) … `localhost:5446`
-(notifiche), utente/password/database uguali al nome del servizio. Si possono
-aprire con il *Database tool* di IntelliJ.
+(notifiche), utente e database uguali al nome del servizio, password quella del
+`.env` (`EDIZIONI_DB_PASSWORD`, ...). Si possono aprire con il *Database tool* di
+IntelliJ. Un servizio avviato da IntelliJ ha bisogno della stessa password nella
+variabile `DB_PASSWORD` della sua *Run configuration*.
 
 ### Kafka
 
@@ -806,8 +825,6 @@ avviato in IntelliJ.
   bisogna rifare il login. Con più repliche del gateway, la sessione andrà su
   Redis e tutte le repliche dovranno firmare con la stessa chiave, letta da un
   segreto condiviso.
-- **WebSocket di notifiche.** Il JWT si verifica all'handshake, ma l'header
-  `Origin` non lo controlla nessuno, né il gateway né Notifiche.
 - **Stripe solo in modalità test**, con le due carte di prova scelte da un menu
   e il pagamento confermato dal server: niente Stripe Elements né 3D Secure nel
   browser. Una carta che chiede il 3D Secure risulta rifiutata

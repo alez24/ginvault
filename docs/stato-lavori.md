@@ -1,9 +1,16 @@
 # GinVault: stato dei lavori
 
-Aggiornato al 14 dicembre 2026. Tutto quello che è stato fatto finora, in ordine,
+Aggiornato al 21 dicembre 2026. Tutto quello che è stato fatto finora, in ordine,
 e il punto esatto in cui siamo arrivati.
 
 ## In breve: dove siamo
+
+- **Branch `allineamento-pr2`** (21 dicembre), da `main` aggiornato (`1829968`,
+  il merge della PR #10): il codice allineato a quello presentato alla Project
+  Review 2, più gli ultimi punti aperti e i diagrammi UML (vedi
+  [Allineamento alla Project Review 2](#allineamento-alla-project-review-2)).
+  Con lui il codice è finito: restano presentazione finale, checklist e prova
+  generale.
 
 - **Branch:** `kafka-scalato`, creato il 14 dicembre da `main` aggiornato
   (`35db3d1`, il merge della PR #9).
@@ -86,6 +93,54 @@ Le PR dalla #1 alla #9 sono unite in `main` con merge commit: quello della PR
 #4 è `3d00b6f`, quello della PR #5 è `7af367a`, quello della PR #6 è `1d63dad`
 (12 novembre), quello della PR #7 è `3b592e5` e quello della PR #8 è
 `18e7fc0` (3 dicembre), quello della PR #9 è `35db3d1` (14 dicembre).
+
+## Allineamento alla Project Review 2
+
+Il 21 dicembre il codice è stato confrontato con le slide presentate alla
+Project Review 2 (in `presentazione/`): bounded context, rapporti tra i
+contesti, architettura e prototipo. Quasi tutto coincideva già; le differenze
+e i punti aperti sono stati chiusi così.
+
+- **Stripe resta dentro Pagamenti** (slide «Pagamenti → Stripe: Conformist,
+  ma solo dentro Pagamenti: fuori escono i nostri eventi»). Prima gli id di
+  Stripe uscivano: `pm_card_visa` passava da front-end, Edizioni e
+  `pagamenti.comandi`, e gli esiti avevano `riferimentoStripe`. Ora:
+  - il metodo di pagamento è nostro, `MetodoDiPagamento` in Pagamenti:
+    `CARTA_DI_PROVA` e `CARTA_DI_PROVA_RIFIUTATA`; lo traduce negli id di Stripe
+    solo l'adapter `PagamentiStripe.idStripe`;
+  - `RichiestaPagamento`, `PagamentoRiuscito` e `RimborsoEseguito` passano alla
+    **versione 2** (`riferimentoProvider` al posto di `riferimentoStripe`); i
+    consumer leggono la v1 e la v2 (Pagamenti traduce il metodo della v1,
+    Edizioni usa `@JsonAlias`, Notifiche accetta tutte e due). Vedi
+    [`eventi.md`](eventi.md#le-versioni-dei-messaggi-di-pagamento);
+  - il menu di Edizioni (`edizioni.vendita.metodi-di-pagamento`) e il front-end
+    usano i nomi nuovi; il front-end mostra ancora bene le prenotazioni pagate
+    con i vecchi id.
+- **Circuit breaker** (decisione che era aperta): resta su Edizioni → Ricette,
+  come presentato nella PR2 (slide di Marco: «Su Kubernetes il circuit breaker
+  di Istio taglia subito le chiamate»). Il requisito «un guasto del pagamento
+  non blocca il resto» lo copre la SAGA asincrona con Kafka.
+- **`Origin` del WebSocket** (era un limite noto): `OriginWebSocketFilter` nel
+  gateway risponde 403 a un handshake da un'origine diversa da `http://localhost`
+  e `http://localhost:5173` (`WEBSOCKET_ORIGINI_AMMESSE`), prima di firmare il JWT.
+- **Password dei database fuori da `docker-compose.yml`**: vengono dal `.env`
+  (`EDIZIONI_DB_PASSWORD`, ...; modello in `.env.example`). `k8s/crea-secret.ps1`
+  non mette più nel Secret del gateway la chiave di Stripe e queste password.
+  **Da fare a mano una volta:** aggiungere le 6 righe al proprio `.env`; con i
+  volumi già esistenti la password è il nome del servizio, oppure
+  `docker compose down -v`.
+- **Cosa conserva l'Edizione:** oltre a id, versione e grammi per bottiglia
+  (come dice la slide), anche il nome della botanica di stagione, la parola
+  comune con Produzione e Magazzino. README corretto; in discussione va detto a voce.
+- **Diagrammi UML** in [`diagrammi.md`](diagrammi.md), in Mermaid: class diagram
+  dell'aggregato Edizione, sequence Edizioni → Ricette, collaboration del
+  raccolto scarso, state machine di Prenotazione ed Edizione, Kafka, gRPC.
+- **Le presentazioni** delle Project Review 1 e 2 sono in `presentazione/`;
+  lì andrà anche la terza, quella finale.
+- **Test** (21 dicembre): Pagamenti 45 (3 saltati: Stripe vero), Edizioni 143,
+  gateway 35, Notifiche 20, front-end 106, tutti verdi. Un test di
+  `EdizioniIntegrazioneTest` è fallito una volta per un timeout di 2 s del
+  WireMock di Ricette con la macchina carica, e ripetuto è passato.
 
 ## Istio e circuit breaker
 
@@ -1776,33 +1831,20 @@ PowerShell come amministratore, con Compose spento.
 
 ## Cosa resta del piano (`docs/piano.md`)
 
-Fatti e uniti in `main`, nell'ordine di lavoro del piano (sezione 8):
-fondamenta, storie di Marco, Elena e Giulia, Kubernetes con Istio, circuit
-breaker, identità e AuthorizationPolicy (PR dalla #1 alla #9). Dei quattro
-plus sono fatti la SAGA, Notifiche in NestJS con il WebSocket e Istio con il
-circuit breaker. Il quarto, il consumer Kafka scalato (passo 6 del piano), è
-nella PR #10 (vedi sopra): con lui i quattro plus sono fatti. Delle riserve
-c'è la transactional outbox, in quattro servizi.
+Il codice è finito: tutti i passi del piano, i quattro plus e l'allineamento
+alla Project Review 2 (vedi sopra). Resta il lavoro «da esame»:
 
-- **Documentazione e prova generale** (passo 7 del piano):
-  - la presentazione (sezione 6 del piano): obiettivi, le tre storie, DDD
-    strategico, l'architettura con la legenda implementato / mock /
-    ignorato, il tactical DDD di Edizioni, i quattro plus;
-  - gli UML: class diagram dell'aggregato Edizione, sequence diagram di
-    Edizioni → Ricette, collaboration diagram del raccolto scarso, state
-    machine di Prenotazione ed Edizione, il diagramma Kafka (la tabella dei
-    topic c'è già in `docs/eventi.md`), il `.proto` (c'è in `docs/grpc.md`);
-  - la checklist dei requisiti, da compilare prima della discussione;
-  - la prova generale: il raccolto scarso dall'inizio alla fine.
-- **Da decidere nel gruppo:**
-  - il piano metteva il circuit breaker sulle chiamate verso Pagamenti e
-    Stripe. È su Edizioni → Ricette (richiesta dell'11 novembre): verso
-    Pagamenti le chiamate passano da Kafka, e Stripe è HTTPS fuori dal
-    cluster. Il requisito «un guasto del provider di pagamento non blocca
-    le funzioni interne» lo copre già la SAGA asincrona: si può presentare
-    così, se il gruppo è d'accordo;
-  - Stripe come servizio di terze parti: il piano chiede di verificare che
-    non sia stato visto a lezione.
+- **la presentazione finale** (sezione 6 del piano), in `presentazione/`:
+  obiettivi, le tre storie, DDD strategico, l'architettura con la legenda
+  implementato / mock / ignorato, il tactical DDD di Edizioni, i quattro plus.
+  I diagrammi sono pronti in [`diagrammi.md`](diagrammi.md);
+- **la checklist dei requisiti**, da compilare nel modulo della docente prima
+  della discussione;
+- **la prova generale**: il raccolto scarso dall'inizio alla fine in
+  production mode (`docker compose -f docker-compose.yml up -d --build --wait`),
+  più la parte Kubernetes/Istio se la si mostra;
+- **da verificare nel gruppo:** che Stripe non sia stato visto a lezione,
+  altrimenti non conta come servizio di terze parti.
 - **Riserve non fatte**, solo se avanza tempo: gRPC in server streaming,
   osservabilità (Kiali, Prometheus e Grafana costerebbero 0,5-1 GiB sugli 8
   di Minikube).
