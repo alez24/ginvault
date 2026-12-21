@@ -261,8 +261,9 @@ Pagine per il ruolo SOCIO, con i dati veri di Edizioni e gli avvisi di Notifiche
   (`possibilita` in [`src/api/soci.ts`](src/api/soci.ts)): il modulo offre solo quante
   se ne possono ancora prenotare, ma decide comunque il servizio (409 con il motivo).
 - **Pagare.** Stripe è in modalità test: si sceglie una delle carte di prova che
-  Edizioni accetta (`metodiDiPagamento` delle regole), `pm_card_visa` o
-  `pm_card_chargeDeclined`. La POST risponde 202: il pagamento è una SAGA e l'esito
+  Edizioni accetta (`metodiDiPagamento` delle regole), `CARTA_DI_PROVA` o
+  `CARTA_DI_PROVA_RIFIUTATA`: i nomi di GinVault, perché il modello di Stripe resta
+  dentro Pagamenti (lì diventano `pm_card_visa` e `pm_card_chargeDeclined`). La POST risponde 202: il pagamento è una SAGA e l'esito
   arriva dopo. Intanto la pagina mostra «Pagamento in corso» e rilegge la prenotazione
   ogni 2 secondi (ogni 10 dopo il primo minuto), finché diventa confermata (con i
   numeri, es. 112 e 113) o annullata (carta rifiutata o tempo finito, con il perché).

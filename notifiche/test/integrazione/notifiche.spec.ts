@@ -278,16 +278,20 @@ describe('Notifiche con PostgreSQL e Kafka', { timeout: 300_000 }, () => {
       ambiente.producer,
       'pagamenti.esiti',
       prenotazione,
-      busta('RimborsoEseguito', {
-        prenotazioneId: prenotazione,
-        pagamentoId: randomUUID(),
-        edizioneId: edizione,
-        acquirente: giulia,
-        importoCentesimi: 9000,
-        valuta: 'eur',
-        riferimentoStripe: 're_test',
-        motivo: 'pagamento arrivato a prenotazione scaduta',
-      }),
+      {
+        // RimborsoEseguito v2 (docs/eventi.md): riferimentoProvider al posto di riferimentoStripe
+        ...busta('RimborsoEseguito', {
+          prenotazioneId: prenotazione,
+          pagamentoId: randomUUID(),
+          edizioneId: edizione,
+          acquirente: giulia,
+          importoCentesimi: 9000,
+          valuta: 'eur',
+          riferimentoProvider: 're_test',
+          motivo: 'pagamento arrivato a prenotazione scaduta',
+        }),
+        versione: 2,
+      },
     );
     const rimborso = await avvisi.aspettaNotifica('RIMBORSO_ESEGUITO');
     assert.equal(

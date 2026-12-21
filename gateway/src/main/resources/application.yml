@@ -129,6 +129,11 @@ ginvault:
     # "/" = stessa origine del gateway (Ingress di Kubernetes, Compose).
     # Con il dev server di Vite: FRONTEND_URL=http://localhost:5173 (frontend/README.md).
     url: ${FRONTEND_URL:/}
+  websocket:
+    # Le pagine che possono aprire il WebSocket degli avvisi (header Origin,
+    # OriginWebSocketFilter): il front-end di Compose e di Minikube
+    # (http://localhost) e il dev server di Vite. Un'altra origine -> 403.
+    origini-ammesse: ${WEBSOCKET_ORIGINI_AMMESSE:http://localhost,http://localhost:5173}
 
 server:
   port: 8080

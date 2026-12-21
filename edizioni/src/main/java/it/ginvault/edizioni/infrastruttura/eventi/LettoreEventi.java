@@ -4,9 +4,11 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -106,32 +108,32 @@ class LettoreEventi {
 
     // ---------------------------------------------------------------- gli esiti di Pagamenti (pagamenti.esiti)
 
-    /** PagamentoRiuscito v1: servono la prenotazione e il pagamento. */
-    PagamentoRiuscitoV1 pagamentoRiuscito(Busta busta) {
-        PagamentoRiuscitoV1 esito = payload(busta, PagamentoRiuscitoV1.class);
+    /** PagamentoRiuscito v1 o v2: servono la prenotazione e il pagamento. */
+    PagamentoRiuscito pagamentoRiuscito(Busta busta) {
+        PagamentoRiuscito esito = payload(busta, PagamentoRiuscito.class, 1, 2);
         richiesti(busta, "prenotazioneId", esito.prenotazioneId(), "pagamentoId", esito.pagamentoId());
         return esito;
     }
 
     /** PagamentoFallito v1: serve la prenotazione; motivo e spiegazione sono per i log e per chi ha prenotato. */
     PagamentoFallitoV1 pagamentoFallito(Busta busta) {
-        PagamentoFallitoV1 esito = payload(busta, PagamentoFallitoV1.class);
+        PagamentoFallitoV1 esito = payload(busta, PagamentoFallitoV1.class, 1);
         richiesti(busta, "prenotazioneId", esito.prenotazioneId());
         return esito;
     }
 
-    /** RimborsoEseguito v1: serve la prenotazione. */
-    RimborsoEseguitoV1 rimborsoEseguito(Busta busta) {
-        RimborsoEseguitoV1 esito = payload(busta, RimborsoEseguitoV1.class);
+    /** RimborsoEseguito v1 o v2: serve la prenotazione. */
+    RimborsoEseguito rimborsoEseguito(Busta busta) {
+        RimborsoEseguito esito = payload(busta, RimborsoEseguito.class, 1, 2);
         richiesti(busta, "prenotazioneId", esito.prenotazioneId());
         return esito;
     }
 
-    /** Il payload della versione 1, come record; un'altra versione o un JSON sbagliato -> EventoNonValido. */
-    private <T> T payload(Busta busta, Class<T> classe) {
-        if (busta.versione() != 1) {
+    /** Il payload come record; una versione non letta o un JSON sbagliato -> EventoNonValido. */
+    private <T> T payload(Busta busta, Class<T> classe, int... versioniLette) {
+        if (Arrays.stream(versioniLette).noneMatch(versione -> versione == busta.versione())) {
             throw new EventoNonValido(busta.tipo() + " versione " + busta.versione() + " non supportata: Edizioni"
-                    + " legge la versione 1 (eventId " + busta.eventId() + ")");
+                    + " legge le versioni " + Arrays.toString(versioniLette) + " (eventId " + busta.eventId() + ")");
         }
         try {
             return lettore.treeToValue(busta.payload(), classe);
@@ -188,9 +190,15 @@ class LettoreEventi {
                              BigDecimal kgDisponibiliPrima, BigDecimal kgDisponibili, String motivo) {
     }
 
-    /** PagamentoRiuscito v1, da pagamenti.esiti. riferimentoStripe: l'id del PaymentIntent (pi_...). */
-    record PagamentoRiuscitoV1(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
-                               Long importoCentesimi, String valuta, String riferimentoStripe) {
+    /**
+     * PagamentoRiuscito v1 e v2, da pagamenti.esiti. riferimentoProvider: l'id
+     * dell'addebito presso il provider, una stringa opaca per Edizioni. Nella v1
+     * il campo si chiamava riferimentoStripe (@JsonAlias): la v2 lo ha
+     * rinominato perché il modello di Stripe resta dentro Pagamenti.
+     */
+    record PagamentoRiuscito(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
+                             Long importoCentesimi, String valuta,
+                             @JsonAlias("riferimentoStripe") String riferimentoProvider) {
     }
 
     /**
@@ -201,8 +209,9 @@ class LettoreEventi {
                               String motivo, String codice, String spiegazione) {
     }
 
-    /** RimborsoEseguito v1, da pagamenti.esiti. riferimentoStripe: l'id del rimborso (re_...). */
-    record RimborsoEseguitoV1(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
-                              Long importoCentesimi, String valuta, String riferimentoStripe, String motivo) {
+    /** RimborsoEseguito v1 e v2, da pagamenti.esiti. riferimentoProvider: l'id del rimborso presso il provider. */
+    record RimborsoEseguito(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
+                            Long importoCentesimi, String valuta,
+                            @JsonAlias("riferimentoStripe") String riferimentoProvider, String motivo) {
     }
 }

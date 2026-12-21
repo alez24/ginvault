@@ -26,7 +26,7 @@ La SAGA del pagamento e gli avvisi:
 
 ```
 Giulia: Paga ──► edizioni  outbox ──► pagamenti.comandi   RichiestaPagamento       (chiave: id della prenotazione)
-                                         └─► pagamenti ── HTTPS ──► Stripe (modalità test, pm_card_visa)
+                                         └─► pagamenti ── HTTPS ──► Stripe (modalità test: CARTA_DI_PROVA diventa pm_card_visa solo qui)
                  pagamenti outbox ──► pagamenti.esiti     PagamentoRiuscito / PagamentoFallito
                                          ├─► edizioni: conferma con i numeri 112 e 113, oppure annulla e libera le bottiglie
                                          └─► notifiche: solo RimborsoEseguito (gli altri esiti li ignora)
@@ -164,7 +164,7 @@ Atteso:
   annullate.
 
 Nei log: in pagamenti `prenotazione ... NON pagata, 90,00 ... con
-pm_card_chargeDeclined (...)`, in edizioni `PagamentoFallito ... annullata
+CARTA_DI_PROVA_RIFIUTATA (...)`, in edizioni `PagamentoFallito ... annullata
 (PAGAMENTO_RIFIUTATO ...), bottiglie tornate libere`.
 
 ## 5. Giulia paga con la Visa di prova: la 112 e la 113

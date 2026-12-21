@@ -135,9 +135,11 @@ edizioni:
     # (ScadenzaPrenotazioni), e quante al massimo per giro
     controllo-scadenze-ms: 30000
     scadenze-per-giro: 100
-    # Le carte di prova di Stripe del menu, separate da virgole: la prima
-    # riesce, la seconda è rifiutata dalla banca
-    metodi-di-pagamento: pm_card_visa,pm_card_chargeDeclined
+    # Le carte del menu, separate da virgole, nel linguaggio di GinVault (i
+    # valori di MetodoDiPagamento di Pagamenti, docs/eventi.md): la prima
+    # riesce, la seconda è rifiutata dalla banca. Come si chiamano in Stripe
+    # lo sa solo Pagamenti.
+    metodi-di-pagamento: CARTA_DI_PROVA,CARTA_DI_PROVA_RIFIUTATA
   consumer:
     # Messaggio non elaborato (es. database occupato): nuovi tentativi dopo 1,
     # 2, 4 e 8 secondi, poi il messaggio va in edizioni.dlt (ConfigurazioneKafka)

@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.UUID;
 
 import it.ginvault.pagamenti.dominio.EsitoAddebito;
+import it.ginvault.pagamenti.dominio.MetodoDiPagamento;
 import it.ginvault.pagamenti.dominio.MotivoRifiuto;
 import it.ginvault.pagamenti.dominio.RichiestaDiPagamento;
 
@@ -31,7 +32,7 @@ class StripeVeroTest {
     private final PagamentiStripe stripe = new PagamentiStripe(System.getenv("STRIPE_SECRET_KEY"),
             "https://api.stripe.com", Duration.ofSeconds(5), Duration.ofSeconds(20));
 
-    private static RichiestaDiPagamento richiesta(UUID prenotazione, String metodo) {
+    private static RichiestaDiPagamento richiesta(UUID prenotazione, MetodoDiPagamento metodo) {
         return new RichiestaDiPagamento(prenotazione, UUID.randomUUID(), "github:test", 9000, "eur", metodo,
                 "GinVault (test automatico): 2 bottiglie dell'edizione d'estate");
     }
@@ -40,7 +41,7 @@ class StripeVeroTest {
     void pmCardVisaPassaESiPuoRimborsare() {
         UUID prenotazione = UUID.randomUUID();
 
-        EsitoAddebito esito = stripe.addebita(richiesta(prenotazione, "pm_card_visa"));
+        EsitoAddebito esito = stripe.addebita(richiesta(prenotazione, MetodoDiPagamento.CARTA_DI_PROVA));
 
         assertThat(esito).isInstanceOfSatisfying(EsitoAddebito.Riuscito.class,
                 riuscito -> assertThat(riuscito.riferimento()).startsWith("pi_"));
@@ -53,7 +54,7 @@ class StripeVeroTest {
 
     @Test
     void pmCardChargeDeclinedVieneRifiutata() {
-        EsitoAddebito esito = stripe.addebita(richiesta(UUID.randomUUID(), "pm_card_chargeDeclined"));
+        EsitoAddebito esito = stripe.addebita(richiesta(UUID.randomUUID(), MetodoDiPagamento.CARTA_DI_PROVA_RIFIUTATA));
 
         assertThat(esito).isInstanceOfSatisfying(EsitoAddebito.Rifiutato.class, rifiuto -> {
             assertThat(rifiuto.motivo()).isEqualTo(MotivoRifiuto.CARTA_RIFIUTATA);
@@ -66,7 +67,7 @@ class StripeVeroTest {
     void laStessaPrenotazioneDueVolteNonAddebitaDueVolte() {
         UUID prenotazione = UUID.randomUUID();
         // La stessa richiesta: con la stessa chiave Stripe vuole anche gli stessi parametri
-        RichiestaDiPagamento richiesta = richiesta(prenotazione, "pm_card_visa");
+        RichiestaDiPagamento richiesta = richiesta(prenotazione, MetodoDiPagamento.CARTA_DI_PROVA);
 
         EsitoAddebito primo = stripe.addebita(richiesta);
         EsitoAddebito secondo = stripe.addebita(richiesta);

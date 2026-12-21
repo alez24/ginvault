@@ -18,7 +18,7 @@ class PagamentoTest {
     private static final UUID PRENOTAZIONE = UUID.fromString("a0000000-0000-4000-8000-000000000001");
     private static final UUID EDIZIONE = UUID.fromString("e0000000-0000-4000-8000-000000000001");
 
-    private static RichiestaDiPagamento richiesta(String metodo) {
+    private static RichiestaDiPagamento richiesta(MetodoDiPagamento metodo) {
         return new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1234567", 9000, "eur", metodo,
                 "GinVault: 2 bottiglie dell'edizione d'estate");
     }
@@ -28,29 +28,29 @@ class PagamentoTest {
     @Test
     void laRichiestaAccettaUnaCartaDiProvaEPortaLaValutaInMinuscolo() {
         RichiestaDiPagamento richiesta = new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1234567", 9000,
-                "EUR", "pm_card_chargeDeclined", null);
+                "EUR", MetodoDiPagamento.CARTA_DI_PROVA_RIFIUTATA, null);
 
         assertThat(richiesta.valuta()).isEqualTo("eur");
-        assertThat(richiesta.metodo()).isEqualTo("pm_card_chargeDeclined");
+        assertThat(richiesta.metodo()).isEqualTo(MetodoDiPagamento.CARTA_DI_PROVA_RIFIUTATA);
     }
 
     @Test
     void laRichiestaRifiutaImportiNulliValuteEMetodiStrani() {
         assertThatThrownBy(() -> new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1", 0, "eur",
-                "pm_card_visa", null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("importo");
+                MetodoDiPagamento.CARTA_DI_PROVA, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("importo");
         assertThatThrownBy(() -> new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1", 9000, "euro",
-                "pm_card_visa", null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Valuta");
+                MetodoDiPagamento.CARTA_DI_PROVA, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Valuta");
         assertThatThrownBy(() -> new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1", 9000, "eur",
-                "4242 4242 4242 4242", null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Metodo");
+                null, null)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("metodo");
         assertThatThrownBy(() -> new RichiestaDiPagamento(null, EDIZIONE, "github:1", 9000, "eur",
-                "pm_card_visa", null)).isInstanceOf(IllegalArgumentException.class);
+                MetodoDiPagamento.CARTA_DI_PROVA, null)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void unaDescrizioneTroppoLungaSiAccorcia() {
         RichiestaDiPagamento richiesta = new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1", 9000, "eur",
-                "pm_card_visa", "x".repeat(500));
+                MetodoDiPagamento.CARTA_DI_PROVA, "x".repeat(500));
 
         assertThat(richiesta.descrizione()).hasSize(200);
     }
@@ -59,20 +59,21 @@ class PagamentoTest {
 
     @Test
     void unAddebitoRiuscitoRaccontaPagamentoRiuscito() {
-        Pagamento pagamento = Pagamento.registra(richiesta("pm_card_visa"),
+        Pagamento pagamento = Pagamento.registra(richiesta(MetodoDiPagamento.CARTA_DI_PROVA),
                 new EsitoAddebito.Riuscito("pi_giulia"), ADESSO);
 
         assertThat(pagamento.stato()).isEqualTo(StatoPagamento.RIUSCITO);
         assertThat(pagamento.riferimentoStripe()).isEqualTo("pi_giulia");
         assertThat(pagamento.importoCentesimi()).isEqualTo(9000);
-        assertThat(pagamento.metodo()).isEqualTo("pm_card_visa");
+        // Nel database il metodo di GinVault, non l'id di Stripe
+        assertThat(pagamento.metodo()).isEqualTo("CARTA_DI_PROVA");
         assertThat(pagamento.eventi()).containsExactly(new PagamentoRiuscito(pagamento.id(), PRENOTAZIONE, EDIZIONE,
                 "github:1234567", 9000, "eur", "pi_giulia", ADESSO));
     }
 
     @Test
     void unaCartaRifiutataRaccontaPagamentoFallito() {
-        Pagamento pagamento = Pagamento.registra(richiesta("pm_card_chargeDeclined"),
+        Pagamento pagamento = Pagamento.registra(richiesta(MetodoDiPagamento.CARTA_DI_PROVA_RIFIUTATA),
                 new EsitoAddebito.Rifiutato(MotivoRifiuto.CARTA_RIFIUTATA, "generic_decline",
                         "La banca ha rifiutato la carta.", "pi_rifiutato"), ADESSO);
 
@@ -86,13 +87,13 @@ class PagamentoTest {
 
     @Test
     void unAddebitoRiuscitoHaSempreIlSuoPaymentIntent() {
-        assertThatThrownBy(() -> Pagamento.registra(richiesta("pm_card_visa"), new EsitoAddebito.Riuscito(" "),
+        assertThatThrownBy(() -> Pagamento.registra(richiesta(MetodoDiPagamento.CARTA_DI_PROVA), new EsitoAddebito.Riuscito(" "),
                 ADESSO)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void lEsitoSalvatoSiRaccontaDiNuovoUgualeSenzaStripe() {
-        Pagamento pagamento = Pagamento.registra(richiesta("pm_card_chargeDeclined"),
+        Pagamento pagamento = Pagamento.registra(richiesta(MetodoDiPagamento.CARTA_DI_PROVA_RIFIUTATA),
                 new EsitoAddebito.Rifiutato(MotivoRifiuto.CARTA_RIFIUTATA, "generic_decline", "Rifiutata.", null),
                 ADESSO);
         pagamento.eventiPubblicati();
@@ -108,7 +109,7 @@ class PagamentoTest {
 
     @Test
     void unAddebitoRiuscitoSiRimborsaUnaVolta() {
-        Pagamento pagamento = Pagamento.registra(richiesta("pm_card_visa"),
+        Pagamento pagamento = Pagamento.registra(richiesta(MetodoDiPagamento.CARTA_DI_PROVA),
                 new EsitoAddebito.Riuscito("pi_giulia"), ADESSO);
         pagamento.eventiPubblicati();
 
@@ -124,7 +125,7 @@ class PagamentoTest {
 
     @Test
     void ilSecondoRimborsoNonCambiaNienteERaccontaIlPrimo() {
-        Pagamento pagamento = Pagamento.registra(richiesta("pm_card_visa"),
+        Pagamento pagamento = Pagamento.registra(richiesta(MetodoDiPagamento.CARTA_DI_PROVA),
                 new EsitoAddebito.Riuscito("pi_giulia"), ADESSO);
         pagamento.rimborsato("re_primo", "scaduta", ADESSO.plusSeconds(900));
         pagamento.eventiPubblicati();
@@ -141,7 +142,7 @@ class PagamentoTest {
 
     @Test
     void unPagamentoRifiutatoNonSiRimborsa() {
-        Pagamento pagamento = Pagamento.registra(richiesta("pm_card_chargeDeclined"),
+        Pagamento pagamento = Pagamento.registra(richiesta(MetodoDiPagamento.CARTA_DI_PROVA_RIFIUTATA),
                 new EsitoAddebito.Rifiutato(MotivoRifiuto.CARTA_RIFIUTATA, "generic_decline", "Rifiutata.", null),
                 ADESSO);
 
@@ -154,7 +155,7 @@ class PagamentoTest {
 
     @Test
     void dopoIlRimborsoLAddebitoRestaRiuscito() {
-        Pagamento pagamento = Pagamento.registra(richiesta("pm_card_visa"),
+        Pagamento pagamento = Pagamento.registra(richiesta(MetodoDiPagamento.CARTA_DI_PROVA),
                 new EsitoAddebito.Riuscito("pi_giulia"), ADESSO);
         pagamento.rimborsato("re_giulia", null, ADESSO);
         pagamento.eventiPubblicati();

@@ -10,9 +10,9 @@ import it.ginvault.edizioni.dominio.EsitoRicalcolo;
 import it.ginvault.edizioni.dominio.ResaDiProduzione;
 import it.ginvault.edizioni.infrastruttura.eventi.LettoreEventi.Busta;
 import it.ginvault.edizioni.infrastruttura.eventi.LettoreEventi.PagamentoFallitoV1;
-import it.ginvault.edizioni.infrastruttura.eventi.LettoreEventi.PagamentoRiuscitoV1;
+import it.ginvault.edizioni.infrastruttura.eventi.LettoreEventi.PagamentoRiuscito;
 import it.ginvault.edizioni.infrastruttura.eventi.LettoreEventi.ResaRicalcolataV1;
-import it.ginvault.edizioni.infrastruttura.eventi.LettoreEventi.RimborsoEseguitoV1;
+import it.ginvault.edizioni.infrastruttura.eventi.LettoreEventi.RimborsoEseguito;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
@@ -111,16 +111,16 @@ public class ElaborazioneEventi {
     }
 
     private EsitoPrenotazione pagamentoRiuscito(Busta busta, String dove) {
-        PagamentoRiuscitoV1 evento = lettore.pagamentoRiuscito(busta);
+        PagamentoRiuscito evento = lettore.pagamentoRiuscito(busta);
         EsitoPrenotazione esito = prenotazioni.pagamentoRiuscito(evento.prenotazioneId(), evento.pagamentoId(),
-                evento.riferimentoStripe());
+                evento.riferimentoProvider());
         switch (esito) {
             case CONFERMATA -> LOG.info("PagamentoRiuscito {} da {}: prenotazione {} confermata ({}), con i numeri"
                     + " di bottiglia -> PrenotazioneConfermata", busta.eventId(), dove, evento.prenotazioneId(),
-                    evento.riferimentoStripe());
+                    evento.riferimentoProvider());
             case RIMBORSO_RICHIESTO -> LOG.warn("PagamentoRiuscito {} da {}: la prenotazione {} era già annullata,"
                     + " il pagamento {} va restituito -> RichiestaRimborso", busta.eventId(), dove,
-                    evento.prenotazioneId(), evento.riferimentoStripe());
+                    evento.prenotazioneId(), evento.riferimentoProvider());
             default -> LOG.info("PagamentoRiuscito {} da {}: prenotazione {} già a posto ({}), niente da fare",
                     busta.eventId(), dove, evento.prenotazioneId(), esito);
         }
@@ -142,10 +142,10 @@ public class ElaborazioneEventi {
     }
 
     private EsitoPrenotazione rimborsoEseguito(Busta busta, String dove) {
-        RimborsoEseguitoV1 evento = lettore.rimborsoEseguito(busta);
-        EsitoPrenotazione esito = prenotazioni.rimborsoEseguito(evento.prenotazioneId(), evento.riferimentoStripe());
+        RimborsoEseguito evento = lettore.rimborsoEseguito(busta);
+        EsitoPrenotazione esito = prenotazioni.rimborsoEseguito(evento.prenotazioneId(), evento.riferimentoProvider());
         LOG.info("RimborsoEseguito {} da {}: prenotazione {} ({}), rimborso {}", busta.eventId(), dove,
-                evento.prenotazioneId(), esito, evento.riferimentoStripe());
+                evento.prenotazioneId(), esito, evento.riferimentoProvider());
         return esito;
     }
 

@@ -9,7 +9,7 @@ import it.ginvault.edizioni.dominio.RegoleDiVendita;
  * Le regole di vendita come le legge il front-end (JSON):
  *   {"giorniDiPrelazione": 7, "bottigliePerSocio": 2, "bottigliePerCliente": 6,
  *    "prezzoSoci": 45.00, "prezzoOnline": 52.00, "minutiPerPagare": 15,
- *    "metodiDiPagamento": ["pm_card_visa", "pm_card_chargeDeclined"]}
+ *    "metodiDiPagamento": ["CARTA_DI_PROVA", "CARTA_DI_PROVA_RIFIUTATA"]}
  */
 public record RegoleDiVenditaVista(long giorniDiPrelazione, int bottigliePerSocio, int bottigliePerCliente,
                                    BigDecimal prezzoSoci, BigDecimal prezzoOnline, long minutiPerPagare,

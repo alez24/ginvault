@@ -51,7 +51,7 @@ export interface Prenotazione {
   prenotataIl: string;
   /** Entro quando pagare: dopo, la prenotazione si annulla da sola. */
   scadeIl: string;
-  /** null finché non si chiede di pagare; riferimento (pi_...) e confermataIl con il pagamento riuscito. */
+  /** null finché non si chiede di pagare; riferimento (opaco, del provider) e confermataIl con il pagamento riuscito. */
   pagamento: { metodo: string; richiestoIl: string; riferimento: string | null; confermataIl: string | null } | null;
   /** I numeri delle bottiglie, assegnati alla conferma (vuoto prima). */
   numeriBottiglia: number[];
@@ -111,20 +111,30 @@ export function numeriBottiglie(numeri: number[]): string {
   return `n. ${primi.length ? `${primi.join(', ')} e ` : ''}${ultimi[0]}`;
 }
 
-/** Le carte di prova di Stripe, con le parole per sceglierle. */
+const VISA_DI_PROVA = {
+  nome: 'Visa di prova',
+  aiuto: 'Il pagamento va a buon fine: la prenotazione si conferma e le bottiglie prendono il loro numero.',
+};
+const CARTA_RIFIUTATA = {
+  nome: 'Carta rifiutata',
+  aiuto: 'La banca rifiuta l’addebito: la prenotazione si annulla e le bottiglie tornano disponibili.',
+};
+
+/**
+ * Le carte di prova, con le parole per sceglierle. Le chiavi sono i metodi di
+ * GinVault (metodiDiPagamento delle regole di Edizioni): gli id di Stripe li
+ * conosce solo Pagamenti. Le due chiavi pm_card_* servono solo a mostrare le
+ * prenotazioni pagate prima della versione 2 del contratto.
+ */
 const CARTE: Record<string, { nome: string; aiuto: string }> = {
-  pm_card_visa: {
-    nome: 'Visa di prova',
-    aiuto: 'Il pagamento va a buon fine: la prenotazione si conferma e le bottiglie prendono il loro numero.',
-  },
-  pm_card_chargeDeclined: {
-    nome: 'Carta rifiutata',
-    aiuto: 'La banca rifiuta l’addebito: la prenotazione si annulla e le bottiglie tornano disponibili.',
-  },
+  CARTA_DI_PROVA: VISA_DI_PROVA,
+  CARTA_DI_PROVA_RIFIUTATA: CARTA_RIFIUTATA,
+  pm_card_visa: VISA_DI_PROVA,
+  pm_card_chargeDeclined: CARTA_RIFIUTATA,
 };
 
 export function carta(metodo: string): { nome: string; aiuto: string } {
-  return CARTE[metodo] ?? { nome: metodo, aiuto: 'Carta di prova di Stripe.' };
+  return CARTE[metodo] ?? { nome: metodo, aiuto: 'Carta di prova.' };
 }
 
 /**

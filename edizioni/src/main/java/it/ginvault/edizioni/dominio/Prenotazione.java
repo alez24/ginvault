@@ -65,7 +65,7 @@ import org.springframework.data.domain.DomainEvents;
         @Index(name = "ix_prenotazione_scadenza", columnList = "stato, scade_il")})
 public class Prenotazione {
 
-    /** Pagamenti e Stripe vogliono gli importi in euro: "eur". */
+    /** Pagamenti vuole gli importi in euro: "eur". */
     public static final String VALUTA = "eur";
 
     private static final int MASSIMO_SPIEGAZIONE = 300;
@@ -107,14 +107,14 @@ public class Prenotazione {
 
     // ---------------------------------------------------------------- il pagamento
 
-    /** La carta di prova scelta (pm_card_visa, pm_card_chargeDeclined); null finché non si chiede di pagare. */
+    /** La carta di prova scelta (CARTA_DI_PROVA, CARTA_DI_PROVA_RIFIUTATA); null finché non si chiede di pagare. */
     @Column(name = "metodo_pagamento", length = 64)
     private String metodoPagamento;
 
     @Column(name = "pagamento_richiesto_il")
     private Instant pagamentoRichiestoIl;
 
-    /** Il pagamento in Pagamenti e il suo riferimento in Stripe (pi_...), dall'esito riuscito. */
+    /** Il pagamento in Pagamenti e il suo riferimento presso il provider (opaco), dall'esito riuscito. */
     @Column(name = "pagamento_id")
     private UUID pagamentoId;
 
@@ -152,7 +152,7 @@ public class Prenotazione {
     @Column(name = "rimborsata_il")
     private Instant rimborsataIl;
 
-    /** L'id del rimborso in Stripe (re_...). */
+    /** L'id del rimborso presso il provider (opaco). */
     @Column(name = "riferimento_rimborso", length = 100)
     private String riferimentoRimborso;
 

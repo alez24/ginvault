@@ -72,12 +72,12 @@ public final class Richieste {
     }
 
     /**
-     * POST /prenotazioni/{id}/pagamento, ad esempio {"metodo": "pm_card_visa"}.
+     * POST /prenotazioni/{id}/pagamento, ad esempio {"metodo": "CARTA_DI_PROVA"}.
      * Le carte accettate sono in GET /regole-di-vendita (metodiDiPagamento):
      * una carta fuori dal menu -> 400 dal servizio.
      */
     public record Pagamento(
-            @NotBlank(message = "serve il metodo di pagamento (es. pm_card_visa)")
+            @NotBlank(message = "serve il metodo di pagamento (es. CARTA_DI_PROVA)")
             @Size(max = 64, message = "al massimo 64 caratteri")
             String metodo) {
     }

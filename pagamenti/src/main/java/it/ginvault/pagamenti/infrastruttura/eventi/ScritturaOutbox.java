@@ -39,22 +39,22 @@ public class ScritturaOutbox {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void pagamentoRiuscito(PagamentoRiuscito evento) {
-        scrivi("PagamentoRiuscito", evento.prenotazioneId(), evento.occorsoIl(),
-                new PagamentoRiuscitoV1(evento.prenotazioneId(), evento.pagamentoId(), evento.edizioneId(),
+        scrivi("PagamentoRiuscito", 2, evento.prenotazioneId(), evento.occorsoIl(),
+                new PagamentoRiuscitoV2(evento.prenotazioneId(), evento.pagamentoId(), evento.edizioneId(),
                         evento.acquirente(), evento.importoCentesimi(), evento.valuta(), evento.riferimentoStripe()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void pagamentoFallito(PagamentoFallito evento) {
-        scrivi("PagamentoFallito", evento.prenotazioneId(), evento.occorsoIl(),
+        scrivi("PagamentoFallito", 1, evento.prenotazioneId(), evento.occorsoIl(),
                 new PagamentoFallitoV1(evento.prenotazioneId(), evento.pagamentoId(), evento.edizioneId(),
                         evento.acquirente(), evento.motivo(), evento.codice(), evento.spiegazione()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void rimborsoEseguito(RimborsoEseguito evento) {
-        scrivi("RimborsoEseguito", evento.prenotazioneId(), evento.occorsoIl(),
-                new RimborsoEseguitoV1(evento.prenotazioneId(), evento.pagamentoId(), evento.edizioneId(),
+        scrivi("RimborsoEseguito", 2, evento.prenotazioneId(), evento.occorsoIl(),
+                new RimborsoEseguitoV2(evento.prenotazioneId(), evento.pagamentoId(), evento.edizioneId(),
                         evento.acquirente(), evento.importoCentesimi(), evento.valuta(), evento.riferimentoStripe(),
                         evento.motivo()));
     }
@@ -63,9 +63,9 @@ public class ScritturaOutbox {
      * Chiave = id della prenotazione: gli esiti della stessa prenotazione vanno
      * nella stessa partizione, in ordine (il rimborso dopo il pagamento).
      */
-    private void scrivi(String tipo, UUID prenotazioneId, Instant occorsoIl, Object payload) {
+    private void scrivi(String tipo, int versione, UUID prenotazioneId, Instant occorsoIl, Object payload) {
         UUID eventId = UUID.randomUUID();
-        Busta busta = new Busta(eventId, tipo, 1, occorsoIl, payload);
+        Busta busta = new Busta(eventId, tipo, versione, occorsoIl, payload);
         try {
             outbox.save(new RigaOutbox(eventId, TOPIC, prenotazioneId.toString(), tipo,
                     json.writeValueAsString(busta), occorsoIl));
@@ -78,20 +78,32 @@ public class ScritturaOutbox {
     record Busta(UUID eventId, String tipo, int versione, Instant occorsoIl, Object payload) {
     }
 
-    // ---------------------------------------------------------------- i contratti (versione 1)
+    // ---------------------------------------------------------------- i contratti
+
+    /*
+     * Versione 2 di PagamentoRiuscito e RimborsoEseguito: "riferimentoStripe"
+     * (v1) diventa "riferimentoProvider". È l'id dell'operazione presso il
+     * provider, una stringa opaca per chi la riceve: il nome del fornitore e il
+     * suo modello restano dentro Pagamenti (Stripe è un Conformist solo qui).
+     * Rinominare un campo è un cambiamento incompatibile: versione + 1.
+     */
 
     /** L'addebito è riuscito: Edizioni conferma la prenotazione e assegna i numeri di bottiglia. */
-    record PagamentoRiuscitoV1(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
-                               long importoCentesimi, String valuta, String riferimentoStripe) {
+    record PagamentoRiuscitoV2(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
+                               long importoCentesimi, String valuta, String riferimentoProvider) {
     }
 
-    /** L'addebito non è riuscito: Edizioni annulla la prenotazione e libera le bottiglie. */
+    /**
+     * L'addebito non è riuscito: Edizioni annulla la prenotazione e libera le
+     * bottiglie. Resta alla versione 1: motivo è nostro (MotivoRifiuto), codice
+     * è il codice opaco del provider, solo per i log.
+     */
     record PagamentoFallitoV1(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
                               MotivoRifiuto motivo, String codice, String spiegazione) {
     }
 
     /** L'addebito è stato restituito per intero. */
-    record RimborsoEseguitoV1(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
-                              long importoCentesimi, String valuta, String riferimentoStripe, String motivo) {
+    record RimborsoEseguitoV2(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
+                              long importoCentesimi, String valuta, String riferimentoProvider, String motivo) {
     }
 }

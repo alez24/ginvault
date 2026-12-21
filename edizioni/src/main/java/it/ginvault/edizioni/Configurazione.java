@@ -41,7 +41,7 @@ public class Configurazione {
                 prezzoSoci, prezzoOnline, tempoPerPagare);
     }
 
-    /** Le carte di prova di Stripe del menu (edizioni.vendita.metodi-di-pagamento, separate da virgole). */
+    /** Le carte di prova del menu (edizioni.vendita.metodi-di-pagamento, separate da virgole). */
     @Bean
     MetodiDiPagamento metodiDiPagamento(@Value("${edizioni.vendita.metodi-di-pagamento}") List<String> metodi) {
         return new MetodiDiPagamento(metodi);

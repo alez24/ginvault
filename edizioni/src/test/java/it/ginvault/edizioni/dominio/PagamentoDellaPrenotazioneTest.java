@@ -29,7 +29,7 @@ class PagamentoDellaPrenotazioneTest {
             new BigDecimal("45"), new BigDecimal("52"), Duration.ofMinutes(15));
 
     private static final Acquirente GIULIA = new Acquirente("github:1001", true);
-    private static final String VISA = "pm_card_visa";
+    private static final String VISA = "CARTA_DI_PROVA";
     private static final String RIFIUTATA = "La banca ha rifiutato la carta.";
 
     // ---------------------------------------------------------------- la richiesta di pagamento
@@ -56,7 +56,7 @@ class PagamentoDellaPrenotazioneTest {
         sua.richiediPagamento(VISA, null, sua.prenotataIl());
         sua.eventiPubblicati();
 
-        assertThatThrownBy(() -> sua.richiediPagamento("pm_card_chargeDeclined", null, sua.prenotataIl()))
+        assertThatThrownBy(() -> sua.richiediPagamento("CARTA_DI_PROVA_RIFIUTATA", null, sua.prenotataIl()))
                 .isInstanceOfSatisfying(PagamentoNonPossibile.class, rifiuto -> assertThat(rifiuto.motivo())
                         .isEqualTo(PagamentoNonPossibile.Motivo.PAGAMENTO_GIA_RICHIESTO));
 

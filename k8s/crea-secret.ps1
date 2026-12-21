@@ -5,6 +5,7 @@
 #
 # I valori non stanno in nessun file del repository:
 #   - gateway-segreti  client id/secret OAuth ed elenchi RUOLI_*, letti dal .env
+#                      (senza STRIPE_SECRET_KEY e senza le *_DB_PASSWORD di Compose)
 #   - pagamenti-stripe la sola chiave segreta di Stripe (STRIPE_SECRET_KEY),
 #                      letta dal .env: il pod di pagamenti non vede i segreti
 #                      OAuth. Lo script dice se la chiave c'e' ed e' di test,
@@ -44,9 +45,21 @@ if ($LASTEXITCODE -ne 0) { throw 'Creazione del namespace fallita' }
 # --server-side: l'apply classico salverebbe una copia dell'oggetto (valori
 # compresi) nell'annotazione last-applied-configuration, che "kubectl describe"
 # mostra. Con il server-side apply questa copia non esiste.
-kubectl create secret generic gateway-segreti --namespace $ns --from-env-file $envFile --dry-run=client -o yaml |
-    kubectl apply --server-side --field-manager crea-secret -f -
-if ($LASTEXITCODE -ne 0) { throw 'Creazione di gateway-segreti fallita' }
+# Al gateway vanno solo le sue righe: non la chiave di Stripe (e' di
+# pagamenti) ne' le password dei database di Compose (*_DB_PASSWORD). Le righe
+# scelte finiscono in un file temporaneo, scritto in UTF-8 SENZA BOM (con il BOM
+# kubectl leggerebbe male la prima riga), cancellato subito dopo.
+$righeGateway = Get-Content $envFile | Where-Object { $_ -notmatch '^\s*(STRIPE_SECRET_KEY|[A-Z]+_DB_PASSWORD)\s*=' }
+$envGateway = [System.IO.Path]::GetTempFileName()
+try {
+    [System.IO.File]::WriteAllLines($envGateway, [string[]]$righeGateway, (New-Object System.Text.UTF8Encoding $false))
+    kubectl create secret generic gateway-segreti --namespace $ns --from-env-file $envGateway --dry-run=client -o yaml |
+        kubectl apply --server-side --field-manager crea-secret -f -
+    if ($LASTEXITCODE -ne 0) { throw 'Creazione di gateway-segreti fallita' }
+} finally {
+    Remove-Item $envGateway -ErrorAction SilentlyContinue
+}
+Remove-Variable righeGateway
 
 # --- 3) pagamenti-stripe, dalla riga STRIPE_SECRET_KEY del .env ---------------
 # Si legge come fa Docker Compose: spazi e virgolette intorno al valore non

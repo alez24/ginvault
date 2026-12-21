@@ -84,9 +84,9 @@ import org.testcontainers.kafka.KafkaContainer;
  * legge i comandi da pagamenti.comandi e scrive gli esiti su pagamenti.esiti
  * come li scrive l'outbox di Pagamenti (docs/eventi.md).
  *
- *  - la storia di Giulia: paga con pm_card_visa e, dopo 111 bottiglie già
+ *  - la storia di Giulia: paga con CARTA_DI_PROVA e, dopo 111 bottiglie già
  *    numerate, le sue sono la 112 e la 113 (PrenotazioneConfermata);
- *  - COMPENSAZIONE: con pm_card_chargeDeclined la prenotazione si annulla e
+ *  - COMPENSAZIONE: con CARTA_DI_PROVA_RIFIUTATA la prenotazione si annulla e
  *    le bottiglie tornano libere (PrenotazioneAnnullata);
  *  - TIMEOUT: a tempo finito la scadenza annulla; il pagamento che arriva dopo
  *    si restituisce (RichiestaRimborso, poi RimborsoEseguito);
@@ -215,21 +215,24 @@ class SagaPagamentoTest {
         String giulia = persona("github");
         UUID sua = prenota(giulia, estate, 2);
 
-        paga(giulia, sua, "pm_card_visa")
+        paga(giulia, sua, "CARTA_DI_PROVA")
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.stato").value("IN_ATTESA_PAGAMENTO"))
-                .andExpect(jsonPath("$.pagamento.metodo").value("pm_card_visa"))
+                .andExpect(jsonPath("$.pagamento.metodo").value("CARTA_DI_PROVA"))
                 .andExpect(jsonPath("$.numeriBottiglia.length()").value(0));
 
         // Il comando per Pagamenti, dall'outbox: chiave la prenotazione, importo in centesimi
         ConsumerRecord<String, String> comando = leggi(COMANDI, messaggio(sua, "RichiestaPagamento")).getFirst();
         assertThat(comando.key()).isEqualTo(sua.toString());
+        // Versione 2: il metodo è nel linguaggio di GinVault, niente id di Stripe fuori da Pagamenti
+        assertThat(json.readTree(comando.value()).path("versione").asInt()).isEqualTo(2);
+        assertThat(comando.value()).doesNotContain("pm_card");
         JsonNode richiesta = json.readTree(comando.value()).path("payload");
         assertThat(richiesta.path("edizioneId").asText()).isEqualTo(estate.toString());
         assertThat(richiesta.path("acquirente").asText()).isEqualTo(giulia);
         assertThat(richiesta.path("importoCentesimi").asLong()).isEqualTo(9000);
         assertThat(richiesta.path("valuta").asText()).isEqualTo("eur");
-        assertThat(richiesta.path("metodo").asText()).isEqualTo("pm_card_visa");
+        assertThat(richiesta.path("metodo").asText()).isEqualTo("CARTA_DI_PROVA");
         assertThat(richiesta.path("descrizione").asText()).startsWith("GinVault: 2 bottiglie, edizione lavanda del ");
 
         // Pagamenti risponde: Stripe ha addebitato
@@ -269,9 +272,9 @@ class SagaPagamentoTest {
         UUID sua = prenota(giulia, estate, 2);
         assertThat(prenotate(estate, Canale.SOCI)).isEqualTo(2);
 
-        paga(giulia, sua, "pm_card_chargeDeclined").andExpect(status().isAccepted());
+        paga(giulia, sua, "CARTA_DI_PROVA_RIFIUTATA").andExpect(status().isAccepted());
         JsonNode richiesta = json.readTree(leggi(COMANDI, messaggio(sua, "RichiestaPagamento")).getFirst().value());
-        assertThat(richiesta.path("payload").path("metodo").asText()).isEqualTo("pm_card_chargeDeclined");
+        assertThat(richiesta.path("payload").path("metodo").asText()).isEqualTo("CARTA_DI_PROVA_RIFIUTATA");
 
         UUID esito = UUID.randomUUID();
         manda(sua, pagamentoFallito(esito, sua, estate, giulia));
@@ -291,7 +294,7 @@ class SagaPagamentoTest {
         assertThat(evento.path("spiegazione").asText()).isEqualTo(RIFIUTATA);
 
         // Chiusa: non si paga di nuovo, ma Giulia può prenotare ancora le sue 2 bottiglie
-        paga(giulia, sua, "pm_card_visa")
+        paga(giulia, sua, "CARTA_DI_PROVA")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.motivo").value("PRENOTAZIONE_CHIUSA"));
         prenota(giulia, estate, 2);
@@ -306,7 +309,7 @@ class SagaPagamentoTest {
         UUID estate = edizione();
         String giulia = persona("github");
         UUID sua = prenota(giulia, estate, 2);
-        paga(giulia, sua, "pm_card_visa").andExpect(status().isAccepted());
+        paga(giulia, sua, "CARTA_DI_PROVA").andExpect(status().isAccepted());
         leggi(COMANDI, messaggio(sua, "RichiestaPagamento"));
 
         // Pagamenti è fermo e il tempo per pagare finisce
@@ -357,7 +360,7 @@ class SagaPagamentoTest {
         UUID estate = edizione();
         String giulia = persona("github");
         UUID sua = prenota(giulia, estate, 2);
-        paga(giulia, sua, "pm_card_visa").andExpect(status().isAccepted());
+        paga(giulia, sua, "CARTA_DI_PROVA").andExpect(status().isAccepted());
         UUID esito = UUID.randomUUID();
         UUID pagamento = UUID.randomUUID();
         String riuscito = pagamentoRiuscito(esito, sua, pagamento, estate, giulia, "pi_1");
@@ -378,6 +381,20 @@ class SagaPagamentoTest {
         assertThat(righeDiOutbox(sua, "PrenotazioneConfermata")).isEqualTo(1);
     }
 
+    @Test
+    void unPagamentoRiuscitoDellaVersione1SiLeggeAncora() throws Exception {
+        UUID estate = edizione();
+        String giulia = persona("github");
+        UUID sua = prenota(giulia, estate, 2);
+        paga(giulia, sua, "CARTA_DI_PROVA").andExpect(status().isAccepted());
+
+        manda(sua, pagamentoRiuscitoV1(UUID.randomUUID(), sua, UUID.randomUUID(), estate, giulia, "pi_v1"));
+
+        await().atMost(ENTRO).until(() -> "CONFERMATA".equals(stato(sua)));
+        assertThat(jdbc.queryForObject("select riferimento_pagamento from prenotazione where id = ?", String.class,
+                sua)).isEqualTo("pi_v1");
+    }
+
     // ---------------------------------------------------------------- errori
 
     @Test
@@ -386,15 +403,15 @@ class SagaPagamentoTest {
         String giulia = persona("github");
         UUID sua = prenota(giulia, estate, 2);
 
-        paga(giulia, sua, "pm_card_mastercard")
+        paga(giulia, sua, "CARTA_SCONOSCIUTA")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.metodiAccettati[0]").value("pm_card_visa"));
-        paga(persona("google"), sua, "pm_card_visa").andExpect(status().isNotFound());
-        paga(giulia, UUID.randomUUID(), "pm_card_visa").andExpect(status().isNotFound());
+                .andExpect(jsonPath("$.metodiAccettati[0]").value("CARTA_DI_PROVA"));
+        paga(persona("google"), sua, "CARTA_DI_PROVA").andExpect(status().isNotFound());
+        paga(giulia, UUID.randomUUID(), "CARTA_DI_PROVA").andExpect(status().isNotFound());
         assertThat(righeDiOutbox(sua, "RichiestaPagamento")).isZero();
 
-        paga(giulia, sua, "pm_card_visa").andExpect(status().isAccepted());
-        paga(giulia, sua, "pm_card_chargeDeclined")
+        paga(giulia, sua, "CARTA_DI_PROVA").andExpect(status().isAccepted());
+        paga(giulia, sua, "CARTA_DI_PROVA_RIFIUTATA")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Pagamento non possibile"))
                 .andExpect(jsonPath("$.motivo").value("PAGAMENTO_GIA_RICHIESTO"));
@@ -498,8 +515,8 @@ class SagaPagamentoTest {
         payload.put("acquirente", acquirente);
         payload.put("importoCentesimi", 9000);
         payload.put("valuta", "eur");
-        payload.put("riferimentoStripe", riferimento);
-        return busta(eventId, "PagamentoRiuscito", payload);
+        payload.put("riferimentoProvider", riferimento);
+        return busta(eventId, "PagamentoRiuscito", 2, payload);
     }
 
     private String pagamentoFallito(UUID eventId, UUID prenotazione, UUID edizione, String acquirente)
@@ -524,16 +541,28 @@ class SagaPagamentoTest {
         payload.put("acquirente", acquirente);
         payload.put("importoCentesimi", 9000);
         payload.put("valuta", "eur");
-        payload.put("riferimentoStripe", riferimento);
+        payload.put("riferimentoProvider", riferimento);
         payload.put("motivo", "pagamento arrivato a prenotazione scaduta");
-        return busta(eventId, "RimborsoEseguito", payload);
+        return busta(eventId, "RimborsoEseguito", 2, payload);
+    }
+
+    /** PagamentoRiuscito nella versione 1, quella con "riferimentoStripe" (messaggi rimasti nel topic). */
+    private String pagamentoRiuscitoV1(UUID eventId, UUID prenotazione, UUID pagamento, UUID edizione,
+                                       String acquirente, String riferimento) throws Exception {
+        return pagamentoRiuscito(eventId, prenotazione, pagamento, edizione, acquirente, riferimento)
+                .replace("\"versione\":2", "\"versione\":1")
+                .replace("\"riferimentoProvider\"", "\"riferimentoStripe\"");
     }
 
     private String busta(UUID eventId, String tipo, Map<String, Object> payload) throws Exception {
+        return busta(eventId, tipo, 1, payload);
+    }
+
+    private String busta(UUID eventId, String tipo, int versione, Map<String, Object> payload) throws Exception {
         Map<String, Object> busta = new LinkedHashMap<>();
         busta.put("eventId", eventId);
         busta.put("tipo", tipo);
-        busta.put("versione", 1);
+        busta.put("versione", versione);
         busta.put("occorsoIl", Instant.now().toString());
         busta.put("payload", payload);
         return json.writeValueAsString(busta);

@@ -207,7 +207,7 @@ public class ServizioPrenotazioni {
         return esito;
     }
 
-    /** La riga nella dashboard di Stripe: "GinVault: 2 bottiglie, edizione lavanda del 15/06/2026". */
+    /** La riga nello storico del provider dei pagamenti: "GinVault: 2 bottiglie, edizione lavanda del 15/06/2026". */
     private static String descrizione(Prenotazione prenotazione, Edizione edizione) {
         return "GinVault: " + (prenotazione.bottiglie() == 1 ? "1 bottiglia" : prenotazione.bottiglie() + " bottiglie")
                 + ", edizione " + edizione.botanicaDiStagione() + " del " + GIORNO.format(edizione.creataIl());

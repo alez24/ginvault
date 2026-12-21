@@ -39,7 +39,7 @@ public record PrenotazioneVista(UUID id, EdizioneInBreve edizione, Canale canale
     }
 
     /**
-     * La carta scelta e quando; riferimento (pi_..., l'id in Stripe) e
+     * La carta scelta e quando; riferimento (l'id opaco presso il provider) e
      * confermataIl arrivano con il pagamento riuscito.
      */
     public record Pagamento(String metodo, Instant richiestoIl, String riferimento, Instant confermataIl) {
