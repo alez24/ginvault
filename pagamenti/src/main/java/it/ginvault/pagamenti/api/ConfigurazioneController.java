@@ -1,7 +1,5 @@
 package it.ginvault.pagamenti.api;
 
-import java.time.Duration;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,11 +51,15 @@ public class ConfigurazioneController {
         this.configurazione = new ConfigurazioneDelModulo("stripe", pubblicabile);
     }
 
-    /** Uguale per tutti e per tutta la vita del pod: il browser può tenerla qualche minuto. */
+    /**
+     * Mai in cache (no-store): la risposta cambia quando si aggiunge o si
+     * cambia la chiave e si riavvia il pod. Con una cache di 5 minuti il
+     * browser ripeteva "manca la chiave" anche dopo averla configurata.
+     */
     @GetMapping("/configurazione")
     public ResponseEntity<ConfigurazioneDelModulo> configurazione() {
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate())
+                .cacheControl(CacheControl.noStore())
                 .body(configurazione);
     }
 

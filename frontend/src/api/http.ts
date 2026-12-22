@@ -68,8 +68,14 @@ export async function headerCsrf(): Promise<Record<string, string>> {
  * Chiama il gateway e restituisce il corpo JSON della risposta.
  * Le risposte 4xx/5xx diventano un ErroreApi con titolo e dettaglio in italiano
  * (quelli dei servizi quando ci sono, altrimenti testi generici).
+ * cache: 'no-store' per non usare mai una risposta tenuta dal browser.
  */
-export async function api<T = unknown>(metodo: Metodo, percorso: string, corpo?: unknown): Promise<T> {
+export async function api<T = unknown>(
+  metodo: Metodo,
+  percorso: string,
+  corpo?: unknown,
+  cache?: RequestCache,
+): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (corpo !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -84,6 +90,7 @@ export async function api<T = unknown>(metodo: Metodo, percorso: string, corpo?:
       method: metodo,
       headers,
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      ...(cache && { cache }),
     });
   } catch {
     throw new ErroreApi(0, TITOLI[0], DETTAGLI[0]);

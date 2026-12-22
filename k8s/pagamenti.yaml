@@ -4,7 +4,7 @@
 #
 # Stessi tre oggetti di edizioni.yaml (lì sono spiegati in dettaglio):
 #   1) ConfigMap   -> configurazione non segreta, come variabili d'ambiente
-#   2) Deployment  -> il pod con il container ginvault/pagamenti:0.3
+#   2) Deployment  -> il pod con il container ginvault/pagamenti:0.4
 #   3) Service     -> nome DNS stabile "pagamenti" (:8085, PAGAMENTI_URI in gateway.yaml)
 #
 # Legge i comandi RichiestaPagamento e RichiestaRimborso da pagamenti.comandi
@@ -73,9 +73,9 @@ spec:
       containers:
         - name: pagamenti
           # Costruita dentro Minikube:
-          #   minikube image build -t ginvault/pagamenti:0.3 .\pagamenti
+          #   minikube image build -t ginvault/pagamenti:0.4 .\pagamenti
           # 0.1 = storia di Giulia: addebiti e rimborsi con Stripe, outbox, DLT
-          image: ginvault/pagamenti:0.3
+          image: ginvault/pagamenti:0.4
           imagePullPolicy: Never
           ports:
             - name: http

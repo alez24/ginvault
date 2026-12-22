@@ -9,6 +9,7 @@ import type {
   StripePaymentElementOptions,
 } from '@stripe/stripe-js';
 
+import { ErroreApi } from '../api/http';
 import { CARTE_DI_PROVA, pagamenti } from '../api/pagamenti';
 
 /*
@@ -102,6 +103,27 @@ function stripeCon(chiave: string): Promise<Stripe | null> {
 const NON_CARICATO =
   'Il modulo di pagamento non si è caricato. Controlla la connessione e ricarica la pagina: la prenotazione resta tua fino alla scadenza.';
 
+const CHIAVE_RIFIUTATA =
+  'Stripe non accetta la richiesta del modulo: di solito la chiave pubblicabile (STRIPE_PUBLISHABLE_KEY) è sbagliata o incompleta. La prenotazione resta tua fino alla scadenza.';
+
+/** Stripe.js c'è, ma il modulo non parte: una richiesta rifiutata (es. chiave sbagliata) non è un problema di rete. */
+export function messaggioModulo(tipo: string | undefined): string {
+  return tipo === 'invalid_request_error' || tipo === 'authentication_error' ? CHIAVE_RIFIUTATA : NON_CARICATO;
+}
+
+/**
+ * Perché il modulo non c'è: la configurazione non è arrivata da Pagamenti
+ * (con lo stato HTTP), oppure Stripe.js non si è caricato. La chiave mancante
+ * non passa di qui: è la fase 'non-configurato'.
+ */
+export function messaggioErrore(errore: unknown): string {
+  if (!(errore instanceof ErroreApi)) {
+    return NON_CARICATO;
+  }
+  const stato = errore.stato ? ` (HTTP ${errore.stato})` : '';
+  return `Non riesco a leggere la configurazione del pagamento${stato}: ${errore.dettaglio ?? `${errore.titolo}.`} La prenotazione resta tua fino alla scadenza.`;
+}
+
 /**
  * Monta il modulo della carta nel contenitore e dà la funzione che, alla
  * conferma, controlla la carta e crea il ConfirmationToken.
@@ -134,10 +156,13 @@ export function useModuloCarta(contenitore: RefObject<HTMLDivElement | null>, im
         elements.current = caricato.elements(opzioniElements(importoCentesimi));
         modulo = elements.current.create('payment', OPZIONI_MODULO);
         modulo.on('ready', () => attivo && setStato({ fase: 'pronto' }));
-        modulo.on('loaderror', () => attivo && setStato({ fase: 'errore', messaggio: NON_CARICATO }));
+        modulo.on(
+          'loaderror',
+          ({ error }) => attivo && setStato({ fase: 'errore', messaggio: messaggioModulo(error.type) }),
+        );
         modulo.mount(contenitore.current);
       })
-      .catch(() => attivo && setStato({ fase: 'errore', messaggio: NON_CARICATO }));
+      .catch((errore: unknown) => attivo && setStato({ fase: 'errore', messaggio: messaggioErrore(errore) }));
     return () => {
       attivo = false;
       modulo?.destroy();

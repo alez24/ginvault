@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { CARTE_DI_PROVA, pagamenti } from '../api/pagamenti';
-import { ASPETTO, OPZIONI_MODULO, opzioniElements } from './ModuloCarta';
+import { ErroreApi } from '../api/http';
+import { CARTE_DI_PROVA, leggiConfigurazione, pagamenti } from '../api/pagamenti';
+import { ASPETTO, messaggioErrore, messaggioModulo, OPZIONI_MODULO, opzioniElements } from './ModuloCarta';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -50,5 +51,29 @@ describe('il modulo della carta (Stripe Payment Element)', () => {
     expect(configurazione.chiavePubblicabile).toBe('pk_test_123');
     expect(finta.mock.calls[0][0]).toBe('/api/pagamenti/configurazione');
     expect(finta.mock.calls[0][1]?.method).toBe('GET');
+    // Mai dalla cache: dopo aver aggiunto la chiave la pagina ripeteva "manca la chiave"
+    expect(finta.mock.calls[0][1]?.cache).toBe('no-store');
+  });
+
+  it('una chiave rifiutata da Stripe non sembra un problema di connessione', () => {
+    expect(messaggioModulo('invalid_request_error')).toContain('STRIPE_PUBLISHABLE_KEY');
+    expect(messaggioModulo('api_connection_error')).toContain('Controlla la connessione');
+  });
+
+  it('solo un null esplicito vuol dire "manca la chiave"', () => {
+    expect(leggiConfigurazione({ provider: 'stripe', chiavePubblicabile: null }).chiavePubblicabile).toBeNull();
+    for (const altro of ['<html></html>', undefined, {}, { chiavePubblicabile: '' }]) {
+      expect(() => leggiConfigurazione(altro)).toThrow(ErroreApi);
+    }
+  });
+
+  it('una richiesta fallita non si confonde con la chiave mancante né con Stripe non caricato', async () => {
+    vi.stubGlobal('document', { cookie: '' });
+    for (const stato of [401, 403, 404, 503]) {
+      vi.stubGlobal('fetch', async () => new Response(null, { status: stato }));
+      const errore = await pagamenti.configurazione().catch((e: unknown) => e);
+      expect(messaggioErrore(errore)).toContain(`configurazione del pagamento (HTTP ${stato})`);
+    }
+    expect(messaggioErrore(new Error('Failed to load Stripe.js'))).toContain('non si è caricato');
   });
 });

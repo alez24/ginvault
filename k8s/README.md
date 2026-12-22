@@ -129,7 +129,7 @@ Da PowerShell, nella cartella del progetto:
 # 1) Immagini, costruite DENTRO il nodo Minikube (nessun registry)
 minikube image build -t ginvault/edizioni:0.11 .\edizioni
 minikube image build -t ginvault/ricette:0.3  .\ricette
-minikube image build -t ginvault/pagamenti:0.3 .\pagamenti
+minikube image build -t ginvault/pagamenti:0.4 .\pagamenti
 minikube image build -t ginvault/notifiche:0.2 .\notifiche
 #    magazzino e produzione hanno bisogno anche del modulo giacenze-api, che sta
 #    fuori dalla loro cartella: un secondo build context con nome, che
@@ -140,7 +140,7 @@ docker build --build-context giacenze-api=giacenze-api -t ginvault/produzione:0.
 minikube image load ginvault/magazzino:0.4
 minikube image load ginvault/produzione:0.7
 minikube image build -t ginvault/gateway:0.6  .\gateway
-minikube image build -t ginvault/frontend:0.9 .\frontend   # npm ci, test e build di Vite dentro l'immagine
+minikube image build -t ginvault/frontend:0.10 .\frontend   # npm ci, test e build di Vite dentro l'immagine
 
 # 2) Namespace e Secret (legge il .env, non stampa i valori)
 .\k8s\crea-secret.ps1
@@ -185,8 +185,8 @@ e con una nuova chiave di firma, quindi va rifatto il login.
 
 ### Aggiornare un cluster che gira già
 
-Le immagini di oggi sono `edizioni:0.11`, `pagamenti:0.3`, `notifiche:0.2`,
-`gateway:0.6`, `frontend:0.9`, `ricette:0.3`, `magazzino:0.4` e
+Le immagini di oggi sono `edizioni:0.11`, `pagamenti:0.4`, `notifiche:0.2`,
+`gateway:0.6`, `frontend:0.10`, `ricette:0.3`, `magazzino:0.4` e
 `produzione:0.7`. Rispetto alle PR #11-#13 (`edizioni:0.8`, `gateway:0.4`,
 `frontend:0.5`, `produzione:0.5`: messaggi di pagamento alla versione 2,
 creazione idempotente delle edizioni, controllo dell'Origin sul WebSocket,
@@ -198,7 +198,7 @@ nessuna password di default negli `application.yml`) cambiano:
   che ci sono già), la conferma della maggiore età per ogni acquisto, il
   metodo di pagamento opaco (`RichiestaPagamento` v3) e l'annullamento prima di
   pagare (con la migrazione del vincolo sulla causa);
-- `pagamenti:0.3`: legge `RichiestaPagamento` v3 (e ancora v1 e v2), conferma il
+- `pagamenti:0.4`: legge `RichiestaPagamento` v3 (e ancora v1 e v2), conferma il
   pagamento con il token del modulo e dà al browser la chiave pubblicabile
   (`GET /configurazione`). Prima si rilancia `crea-secret.ps1`, con
   `STRIPE_PUBLISHABLE_KEY` nel `.env`;
@@ -206,7 +206,7 @@ nessuna password di default negli `application.yml`) cambiano:
   cliente con una prenotazione confermata (tabella `acquisto_confermato`,
   dagli eventi `PrenotazioneConfermata`), e il tetto di 600 bottiglie
   producibili (con la migrazione dei piani);
-- `frontend:0.9`: le pagine di tutto questo, «Le tue bottiglie» per il
+- `frontend:0.10`: le pagine di tutto questo, «Le tue bottiglie» per il
   cliente, il modulo di Stripe, la prenotazione in tre passi, la campanella e la
   home per ruolo.
 
@@ -334,7 +334,7 @@ Deployment → ReplicaSet → Pod: il ReplicaSet ricrea il pod se muore.
 
 | | edizioni-db | edizioni | gateway | frontend |
 |---|---|---|---|---|
-| Immagine | `postgres:17-alpine` | `ginvault/edizioni:0.11` | `ginvault/gateway:0.6` | `ginvault/frontend:0.9` (nginx) |
+| Immagine | `postgres:17-alpine` | `ginvault/edizioni:0.11` | `ginvault/gateway:0.6` | `ginvault/frontend:0.10` (nginx) |
 | Repliche | 1 | 1 | 1 (sessione e chiave in memoria) | 2 (solo file statici) |
 | Strategia | `Recreate` (mai due Postgres sullo stesso volume) | `RollingUpdate` | `RollingUpdate` | `RollingUpdate`, `maxSurge 1`, `maxUnavailable 0` |
 | startupProbe | `pg_isready`, fino a 60 s | `/health/liveness`, fino a 2 min | `/health/liveness`, fino a 2 min | nessuna |
@@ -869,7 +869,7 @@ non c'è ancora: [Prerequisiti](#prerequisiti-una-volta-sola).
 **2. Immagini e Secret**, solo se mancano o se il codice è cambiato:
 
 ```powershell
-minikube image ls | Select-String ginvault    # frontend:0.9, gateway:0.6, edizioni:0.11, ricette:0.3, magazzino:0.4, produzione:0.7, pagamenti:0.3, notifiche:0.2
+minikube image ls | Select-String ginvault    # frontend:0.10, gateway:0.6, edizioni:0.11, ricette:0.3, magazzino:0.4, produzione:0.7, pagamenti:0.4, notifiche:0.2
 ```
 
 Per un'immagine che manca, il suo comando di

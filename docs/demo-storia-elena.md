@@ -49,7 +49,7 @@ in [`grpc.md`](grpc.md).
   [`k8s/README.md`](../k8s/README.md#demo-completa), passi 1–4, con queste immagini:
 
   ```powershell
-  minikube image ls | Select-String ginvault    # frontend:0.9, gateway:0.6, edizioni:0.11, ricette:0.3, magazzino:0.4, produzione:0.7, pagamenti:0.3, notifiche:0.2
+  minikube image ls | Select-String ginvault    # frontend:0.10, gateway:0.6, edizioni:0.11, ricette:0.3, magazzino:0.4, produzione:0.7, pagamenti:0.4, notifiche:0.2
   ```
 
 - `minikube tunnel` aperto in una PowerShell **da amministratore**.

@@ -168,7 +168,7 @@ Per costruire solo l'immagine: `docker build -t ginvault/frontend:prova frontend
 ### Su Kubernetes
 
 La stessa immagine, costruita nel nodo con
-`minikube image build -t ginvault/frontend:0.9 .\frontend`, gira su Minikube
+`minikube image build -t ginvault/frontend:0.10 .\frontend`, gira su Minikube
 ([`k8s/frontend.yaml`](../k8s/frontend.yaml)):
 
 - **Deployment a 2 repliche:** il front-end non ha stato, se un pod cade

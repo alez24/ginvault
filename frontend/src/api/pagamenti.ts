@@ -1,5 +1,5 @@
 /* Pagamenti: la configurazione del modulo di pagamento nel browser. */
-import { api } from './http';
+import { api, ErroreApi } from './http';
 
 /**
  * GET /api/pagamenti/configurazione. La chiave PUBBLICABILE di Stripe
@@ -13,8 +13,24 @@ export interface ConfigurazioneModulo {
   chiavePubblicabile: string | null;
 }
 
+/**
+ * Controlla che la risposta sia davvero la configurazione. Solo un null
+ * esplicito vuol dire "Pagamenti non ha la chiave"; qualsiasi altra cosa (es.
+ * una pagina HTML con stato 200) è una richiesta fallita.
+ */
+export function leggiConfigurazione(dati: unknown): ConfigurazioneModulo {
+  const chiave =
+    typeof dati === 'object' && dati !== null ? (dati as Partial<ConfigurazioneModulo>).chiavePubblicabile : undefined;
+  if (chiave === null || (typeof chiave === 'string' && chiave !== '')) {
+    return { provider: 'stripe', chiavePubblicabile: chiave };
+  }
+  throw new ErroreApi(200, 'Risposta non valida', 'La configurazione del pagamento non è quella attesa.');
+}
+
 export const pagamenti = {
-  configurazione: () => api<ConfigurazioneModulo>('GET', '/api/pagamenti/configurazione'),
+  /** Sempre dal server: una risposta in cache direbbe "manca la chiave" anche dopo averla configurata. */
+  configurazione: async () =>
+    leggiConfigurazione(await api('GET', '/api/pagamenti/configurazione', undefined, 'no-store')),
 };
 
 /** Le carte di prova di Stripe che il riquadro "Modalità test" suggerisce. */

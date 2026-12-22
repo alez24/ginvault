@@ -25,7 +25,8 @@ import org.springframework.test.web.servlet.MockMvc;
  * fanno fallire l'avvio.
  */
 @WebMvcTest(value = ConfigurazioneController.class,
-        properties = "pagamenti.stripe.chiave-pubblicabile=pk_test_finta_per_i_test")
+        // Con il nome della variabile d'ambiente: prova anche il collegamento in application.yml
+        properties = "STRIPE_PUBLISHABLE_KEY=pk_test_finta_per_i_test")
 @Import(SecurityConfig.class)
 class ConfigurazioneControllerTest {
 
@@ -51,7 +52,7 @@ class ConfigurazioneControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.provider").value("stripe"))
                     .andExpect(jsonPath("$.chiavePubblicabile").value("pk_test_finta_per_i_test"))
-                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "max-age=300, private"));
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
         }
     }
 
@@ -66,6 +67,16 @@ class ConfigurazioneControllerTest {
                 .isEqualTo(new ConfigurazioneController.ConfigurazioneDelModulo("stripe", null));
         assertThat(new ConfigurazioneController("  pk_test_abc  ").configurazione().getBody().chiavePubblicabile())
                 .isEqualTo("pk_test_abc");
+    }
+
+    /**
+     * Chi apre la pagina prima che la chiave sia configurata non deve tenersi
+     * la risposta senza chiave: dopo il riavvio di Pagamenti la richiede.
+     */
+    @Test
+    void laRispostaSenzaChiaveNonRestaNellaCacheDelBrowser() {
+        assertThat(new ConfigurazioneController("").configurazione().getHeaders().getCacheControl())
+                .isEqualTo("no-store");
     }
 
     @Test

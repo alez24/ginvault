@@ -61,13 +61,13 @@ e il punto esatto in cui siamo arrivati.
 - **Da fare a mano, una volta, da chi ha già avviato Compose:** le sei righe
   `<SERVIZIO>_DB_PASSWORD` nel proprio `.env` (README, «Avvio rapido»). Senza,
   `docker compose up` si ferma subito.
-- **Il cluster gira con il codice di `main` (`be2c9cb`, deploy provato il
-  22 dicembre):** confrontati i file compilati nei pod con quelli compilati da
-  `main`, uguali per tutti gli otto servizi. Prima le immagini delle PR #11-#13, applicate come in
+- **Il cluster gira con il codice di `main` (deploy provato il 22 dicembre).**
+  A `be2c9cb` i file compilati nei pod erano uguali a quelli compilati da
+  `main`, per tutti gli otto servizi. Prima le immagini delle PR #11-#13, applicate come in
   [«Aggiornare un cluster che gira già»](../k8s/README.md#aggiornare-un-cluster-che-gira-già)
   (Edizioni, Pagamenti e Notifiche insieme). Poi quelle del branch, l'ultima
   volta il 22 dicembre sera con `pagamento-stripe`: `edizioni:0.11`,
-  `pagamenti:0.3`, `frontend:0.9`; restano `produzione:0.7`, `gateway:0.6`,
+  `pagamenti:0.4`, `frontend:0.10`; restano `produzione:0.7`, `gateway:0.6`,
   `ricette:0.3`, `magazzino:0.4`, `notifiche:0.2`. 19 pod Running, dead letter topic vuoti.
 - **La prova del pagamento con il vecchio menu era fatta a metà**, e va rifatta
   con il modulo di Stripe. La Visa di prova
@@ -476,9 +476,22 @@ il vincolo della causa aggiornato dalla migrazione, le 56 prenotazioni
 dell'antefatto al loro posto. Dati demo non rilanciati. Il `pg_dump` di prima è
 in `%USERPROFILE%\ginvault-backup\20261222-190937-prima-pagamento-stripe`.
 
-**Manca sul cluster `STRIPE_PUBLISHABLE_KEY`:** finché non è nel `.env` e non si
-rilancia `.\k8s\crea-secret.ps1` (poi `kubectl rollout restart
-deployment/pagamenti -n ginvault`), si prenota ma non si paga.
+**Il modulo non compariva dopo aver messo la chiave** (`pagamenti:0.4`,
+`frontend:0.10`). Due cause:
+
+- `GET /configurazione` si poteva tenere in cache 5 minuti, anche con la chiave
+  `null`: chi aveva aperto la pagina prima del riavvio continuava a leggere
+  «manca la chiave», senza richiederla. Ora è `no-store`, dal server e dal
+  front-end.
+- La `STRIPE_PUBLISHABLE_KEY` messa nel `.env` è rifiutata da Stripe («Invalid
+  API Key»): va ricopiata dalla dashboard, poi `.\k8s\crea-secret.ps1` e
+  `kubectl rollout restart deployment/pagamenti -n ginvault`.
+
+La pagina ora distingue quattro casi: chiave mancante, configurazione non letta
+(con lo stato HTTP), chiave rifiutata da Stripe, Stripe.js non caricato. Con
+l'immagine vera e la chiave d'esempio della documentazione di Stripe il modulo
+compare, accetta la carta e manda a Edizioni un `ctoken_...` (Chromium separato,
+backend finto).
 
 ### Non provato
 
