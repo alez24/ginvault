@@ -1,8 +1,10 @@
 package it.ginvault.pagamenti.dominio;
 
 /**
- * I metodi di pagamento di GinVault, nel NOSTRO linguaggio: sono i valori del
- * campo "metodo" di RichiestaPagamento v2 (docs/eventi.md).
+ * I metodi di pagamento di GinVault, nel NOSTRO linguaggio. CARTA_DI_PROVA e
+ * CARTA_DI_PROVA_RIFIUTATA sono i valori del campo "metodo" di
+ * RichiestaPagamento v2 (docs/eventi.md); dalla v3 il metodo è sempre
+ * CARTA_INSERITA, con il token del modulo di pagamento.
  *
  * Stripe è un fornitore a cui ci conformiamo (Conformist), ma il suo modello
  * resta dentro Pagamenti: come si chiamano queste carte in Stripe
@@ -19,5 +21,11 @@ public enum MetodoDiPagamento {
     CARTA_DI_PROVA,
 
     /** Una carta di prova che la banca rifiuta: serve a mostrare la compensazione della SAGA. */
-    CARTA_DI_PROVA_RIFIUTATA
+    CARTA_DI_PROVA_RIFIUTATA,
+    /**
+     * La carta che chi compra scrive nel modulo di pagamento del provider (lo
+     * Stripe Payment Element). Pagamenti non vede mai il numero: riceve un token
+     * di conferma (RichiestaDiPagamento.tokenDiConferma), usabile una volta.
+     */
+    CARTA_INSERITA
 }

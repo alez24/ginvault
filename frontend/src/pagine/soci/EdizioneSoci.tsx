@@ -6,13 +6,14 @@ import { CANALI, edizioni, type Canale, type Edizione } from '../../api/edizioni
 import { ErroreApi } from '../../api/http';
 import { NOMI_ESITI, produzione, type Tracciabilita as DatiTracciabilita } from '../../api/produzione';
 import {
-  carta,
-  estiva,
+  confermataDaPoco,
   fase,
+  passo,
   nomeEdizione,
   numeriBottiglie,
   possibilita,
   soci,
+  type Passo,
   type Possibilita,
   type Prenotazione,
   type RegoleDiVendita,
@@ -22,8 +23,12 @@ import { Avviso } from '../../componenti/Avviso';
 import { Bottiglia, Cartellino } from '../../componenti/Bottiglia';
 import { BOTTIGLIE_PER_DISEGNO, QuoteInBottiglie } from '../../componenti/Bottiglie';
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
+import { ErroreCarta, ModalitaTest, useModuloCarta } from '../../componenti/ModuloCarta';
 import { Divisore } from '../../componenti/Montagne';
+import { Rametto } from '../../componenti/illustrazioni/Illustrazioni';
+import { DisegnoBottiglia, DisegnoLotto, DisegnoRicetta, sentiero } from '../../componenti/illustrazioni/Tappe';
 import { Appare } from '../../componenti/Movimento';
+import { classeStagione, DisegnoStagione, EtichettaStagione } from '../../componenti/Stagione';
 import { daCliente, etichettaDi, PAGINE } from '../../navigazione';
 import { useAvvisi } from '../../sessione/Avvisi';
 import { useSessione } from '../../sessione/Sessione';
@@ -168,7 +173,7 @@ export function EdizioneSoci() {
   };
 
   return (
-    <article className={estiva(nome) ? 'soci pagina--estate' : 'soci'} aria-labelledby="edizione-titolo">
+    <article className={`soci ${classeStagione(edizione.stagione)}`} aria-labelledby="edizione-titolo">
       <title>{`${nome} · ${area} · GinVault`}</title>
       <Vetrina
         edizione={edizione}
@@ -202,7 +207,13 @@ export function EdizioneSoci() {
       {(!cliente || confermate.length > 0) && (
         <>
           <Divisore da="neve" a="avorio" variante={2} />
-          <Tracciabilita edizione={edizione} lotti={risultato.dati.lotti} />
+          <Tracciabilita
+            edizione={edizione}
+            lotti={risultato.dati.lotti}
+            numeri={numeri}
+            confermataIl={confermate[confermate.length - 1]?.pagamento?.confermataIl ?? null}
+            ritiro={confermate[0]?.ritiro ?? null}
+          />
           <Divisore da="avorio" a="neve" variante={0} />
         </>
       )}
@@ -233,11 +244,16 @@ function Vetrina({
   const botanica = edizione.botanicaDiStagione;
   return (
     <header className="vetrina">
+      {/* Il disegno della stagione, grande e chiaro, sul fondo della vetrina */}
+      {edizione.stagione && <DisegnoStagione stagione={edizione.stagione} className="vetrina__stagione" />}
       <div className="contenitore vetrina__griglia">
         <div className="vetrina__testo">
-          <Link className="ritorno" to={PAGINE.soci.percorso}>
-            {area}
-          </Link>
+          <div className="vetrina__sopra">
+            <Link className="ritorno" to={PAGINE.soci.percorso}>
+              {area}
+            </Link>
+            <EtichettaStagione stagione={edizione.stagione} />
+          </div>
           {ridotta && numeri.length > 0 && !avvisoChiuso && (
             <Avviso
               tipo="attenzione"
@@ -343,19 +359,26 @@ interface PropsPrenotazione {
 }
 
 /**
- * Cosa può fare il socio adesso: pagare la prenotazione in attesa, aspettare
- * l'esito, oppure prenotare. Sopra, com'è andata l'ultima prenotazione.
+ * La prenotazione in tre passi: quante bottiglie (1), il pagamento con la
+ * carta (2), la conferma con i numeri, la ricevuta e il ritiro (3). Sopra,
+ * se l'ultima è appena stata annullata, il perché.
  */
 function LaTuaPrenotazione({ edizione, mie, regole, adesso, cliente, onPrenotazione }: PropsPrenotazione) {
+  const [ricevutaChiusa, setRicevutaChiusa] = useState<string | null>(null);
   const attiva = mie.find((p) => p.stato === 'IN_ATTESA_PAGAMENTO');
   const ultima = mie[0];
   const puoi = possibilita(edizione, regole, mie, cliente);
+  const corrente = passo(mie, adesso, ricevutaChiusa);
+  const ricevuta = confermataDaPoco(mie, adesso, ricevutaChiusa);
+  // I passi si vedono quando si prenota davvero: non per chi non può prenotare
+  const conPassi = attiva !== undefined || ricevuta !== undefined || puoi.ancora > 0;
 
   return (
     <>
-      {ultima && !attiva && <EsitoUltima prenotazione={ultima} adesso={adesso} />}
+      {ultima && !attiva && ultima.stato === 'ANNULLATA' && <EsitoUltima prenotazione={ultima} adesso={adesso} />}
+      {conPassi && <Passi corrente={corrente} />}
       {attiva && fase(attiva, adesso) === 'DA_PAGARE' && (
-        <ModuloPagamento prenotazione={attiva} metodi={regole.metodiDiPagamento} adesso={adesso} onPagamento={onPrenotazione} />
+        <ModuloPagamento prenotazione={attiva} adesso={adesso} onPagamento={onPrenotazione} />
       )}
       {attiva && fase(attiva, adesso) === 'IN_PAGAMENTO' && <PagamentoInCorso prenotazione={attiva} />}
       {attiva && fase(attiva, adesso) === 'TEMPO_FINITO' && (
@@ -367,51 +390,146 @@ function LaTuaPrenotazione({ edizione, mie, regole, adesso, cliente, onPrenotazi
           </p>
         </div>
       )}
-      {!attiva && puoi.ancora > 0 && (
+      {!attiva && ricevuta && (
+        <Ricevuta prenotazione={ricevuta} tiratura={edizione.tiratura} onChiudi={() => setRicevutaChiusa(ricevuta.id)} />
+      )}
+      {!attiva && !ricevuta && puoi.ancora > 0 && (
         <ModuloPrenotazione edizione={edizione} puoi={puoi} regole={regole} onPrenotata={onPrenotazione} />
       )}
-      {!attiva && puoi.ancora === 0 && <NonPrenotabile edizione={edizione} puoi={puoi} />}
+      {!attiva && !ricevuta && puoi.ancora === 0 && <NonPrenotabile edizione={edizione} puoi={puoi} />}
     </>
+  );
+}
+
+const PASSI: { chiave: Passo; nome: string }[] = [
+  { chiave: 'QUANTITA', nome: 'Quantità' },
+  { chiave: 'PAGAMENTO', nome: 'Pagamento' },
+  { chiave: 'CONFERMA', nome: 'Conferma' },
+];
+
+/** I tre passi, con quello corrente in evidenza e quelli fatti spuntati. */
+function Passi({ corrente }: { corrente: Passo }) {
+  const indice = PASSI.findIndex((p) => p.chiave === corrente);
+  return (
+    <ol className="passi-prenotazione" aria-label="I passi della prenotazione">
+      {PASSI.map((p, i) => (
+        <li
+          key={p.chiave}
+          className={`passi__passo${i < indice ? ' passi__passo--fatto' : ''}${i === indice ? ' passi__passo--corrente' : ''}`}
+          aria-current={i === indice ? 'step' : undefined}
+        >
+          <span className="passi__numero" aria-hidden="true">
+            {i < indice ? '✓' : i + 1}
+          </span>
+          <span>
+            <span className="nascosto">{`Passo ${i + 1}${i < indice ? ', fatto' : ''}: `}</span>
+            {p.nome}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * Il passo 3, a pagamento riuscito: i numeri delle bottiglie, la ricevuta e
+ * il ritiro. Resta finché non la si chiude (o per 15 minuti): poi i numeri
+ * sono in alto e il ritiro qui accanto.
+ */
+function Ricevuta({ prenotazione: p, tiratura, onChiudi }: { prenotazione: Prenotazione; tiratura: number; onChiudi: () => void }) {
+  const ritiro = p.ritiro;
+  return (
+    <section className="scheda azione-soci__scheda ricevuta" aria-labelledby="ricevuta-titolo" role="status">
+      <h2 id="ricevuta-titolo">Pagamento riuscito: le bottiglie sono tue</h2>
+      <p className="ricevuta__numeri">
+        {p.numeriBottiglia.length === 1 ? 'La tua bottiglia è la' : 'Le tue bottiglie sono la'}{' '}
+        {p.numeriBottiglia.map((n, i) => (
+          <span key={n}>
+            {i > 0 && (i === p.numeriBottiglia.length - 1 ? ' e la ' : ', la ')}
+            <strong className="ricevuta__numero">n. {n}</strong>
+          </span>
+        ))}{' '}
+        di {numero(tiratura)}.
+      </p>
+      <h3 className="ricevuta__titoletto">Ricevuta</h3>
+      <dl className="dati ricevuta__dati">
+        <dt>Bottiglie</dt>
+        <dd>
+          {numero(p.bottiglie)} × {euro(p.prezzoPerBottiglia)}
+        </dd>
+        <dt>Totale pagato</dt>
+        <dd>{euro(p.totale)}</dd>
+        {p.pagamento?.carta && (
+          <>
+            <dt>Carta</dt>
+            <dd>{p.pagamento.carta}</dd>
+          </>
+        )}
+        {p.pagamento?.confermataIl && (
+          <>
+            <dt>Data</dt>
+            <dd>
+              {data(p.pagamento.confermataIl)}, alle {ora(p.pagamento.confermataIl)}
+            </dd>
+          </>
+        )}
+        {p.pagamento?.riferimento && (
+          <>
+            <dt>Riferimento</dt>
+            <dd className="ricevuta__riferimento">{p.pagamento.riferimento}</dd>
+          </>
+        )}
+      </dl>
+      <h3 className="ricevuta__titoletto">Ritiro</h3>
+      <dl className="dati ricevuta__dati">
+        <dt>Quando</dt>
+        <dd>
+          Alla {ritiro.occasione}, {giornoConNome(ritiro.inizio)}, {orario(ritiro.inizio, ritiro.fine)}
+        </dd>
+        <dt>Dove</dt>
+        <dd>{ritiro.luogo}</dd>
+        <dt>Da portare</dt>
+        <dd>{ritiro.daPortare}</dd>
+      </dl>
+      <div className="modulo__azioni">
+        <button type="button" className="pulsante pulsante--contorno" onClick={onChiudi}>
+          Chiudi la ricevuta
+        </button>
+      </div>
+    </section>
   );
 }
 
 const RECENTE_MS = 15 * 60_000;
 
-/** L'ultima prenotazione, se è appena finita: confermata con i numeri, o annullata con il perché. */
+/** L'ultima prenotazione, se è appena stata annullata: il perché. */
 function EsitoUltima({ prenotazione: p, adesso }: { prenotazione: Prenotazione; adesso: Date }) {
   const [chiuso, setChiuso] = useState(false);
   if (chiuso) {
     return null;
   }
-  // Solo subito dopo com'è finita: più tardi i numeri sono in alto e nel
-  // ritiro, e gli annullamenti restano negli avvisi del club
-  const finitaIl = p.stato === 'CONFERMATA' ? p.pagamento?.confermataIl : p.annullamento?.annullataIl;
+  // Solo subito dopo: più tardi gli annullamenti restano negli avvisi del club
+  const finitaIl = p.annullamento?.annullataIl;
   if (!finitaIl || adesso.getTime() - Date.parse(finitaIl) > RECENTE_MS) {
     return null;
   }
-  if (p.stato === 'CONFERMATA') {
-    return (
-      <Avviso titolo="Pagamento riuscito" onChiudi={() => setChiuso(true)}>
-        <p>
-          Hai pagato {euro(p.totale)} per {bottiglie(p.bottiglie)}.{' '}
-          {p.numeriBottiglia.length === 1 ? 'La tua bottiglia è la' : 'Le tue bottiglie sono la'}{' '}
-          {p.numeriBottiglia.join(' e la ')}.
-        </p>
-      </Avviso>
-    );
-  }
   if (p.stato === 'ANNULLATA' && p.annullamento) {
+    const causa = p.annullamento.causa;
     return (
       <Avviso
         tipo="attenzione"
-        titolo={p.annullamento.causa === 'SCADUTA' ? 'Prenotazione scaduta' : 'Pagamento non riuscito'}
+        titolo={
+          causa === 'SCADUTA' ? 'Prenotazione scaduta' : causa === 'RINUNCIA' ? 'Prenotazione annullata' : 'Pagamento non riuscito'
+        }
         onChiudi={() => setChiuso(true)}
       >
         <p>
           {p.annullamento.spiegazione ??
-            (p.annullamento.causa === 'SCADUTA'
+            (causa === 'SCADUTA'
               ? 'Il tempo per pagare è finito: le bottiglie sono tornate disponibili.'
-              : 'La carta è stata rifiutata: le bottiglie sono tornate disponibili.')}
+              : causa === 'RINUNCIA'
+                ? 'Hai annullato la prenotazione: le bottiglie sono tornate disponibili.'
+                : 'La carta è stata rifiutata: le bottiglie sono tornate disponibili.')}
         </p>
         {p.rimborso && (
           <p>
@@ -506,29 +624,82 @@ function ModuloPrenotazione({
   );
 }
 
+/**
+ * Il pagamento con la carta inserita nel modulo di Stripe. Un doppio clic non
+ * addebita due volte: il pulsante si blocca al primo clic (anche prima che
+ * React ridisegni), Edizioni accetta una sola richiesta di pagamento per
+ * prenotazione (409 PAGAMENTO_GIA_RICHIESTO) e Pagamenti chiama Stripe con
+ * una chiave di idempotenza legata alla prenotazione.
+ *
+ * Da qui si può anche annullare, finché il pagamento non è partito: le
+ * bottiglie tornano disponibili. Se intanto il pagamento è partito (un altro
+ * clic, un'altra scheda), Edizioni risponde 409 PAGAMENTO_IN_CORSO e si segue
+ * il pagamento: decide l'esito.
+ */
 function ModuloPagamento({
   prenotazione: p,
-  metodi,
   adesso,
   onPagamento,
 }: {
   prenotazione: Prenotazione;
-  metodi: string[];
   adesso: Date;
   onPagamento: (prenotazione: Prenotazione) => void;
 }) {
-  const [metodo, setMetodo] = useState(metodi[0] ?? '');
+  const contenitore = useRef<HTMLDivElement>(null);
+  const { stato, creaRiferimento } = useModuloCarta(contenitore, Math.round(p.totale * 100));
+  const inviato = useRef(false);
   const [inCorso, setInCorso] = useState(false);
+  const [annullo, setAnnullo] = useState<'no' | 'chiedo' | 'in-corso'>('no');
   const [errore, setErrore] = useState<ErroreApi | null>(null);
 
-  const invia = (evento: FormEvent) => {
+  const annulla = async () => {
+    if (inviato.current) {
+      return;
+    }
+    inviato.current = true;
+    setAnnullo('in-corso');
+    setErrore(null);
+    try {
+      onPagamento(await soci.annulla(p.id));
+    } catch (e: unknown) {
+      if (e instanceof ErroreApi && e.problema?.motivo === 'PAGAMENTO_IN_CORSO') {
+        // Il pagamento era già partito: si segue quello
+        onPagamento(await soci.prenotazione(p.id).catch(() => p));
+        return;
+      }
+      setErrore(e instanceof ErroreApi ? e : new ErroreApi(0, 'Errore imprevisto', String(e)));
+      inviato.current = false;
+      setAnnullo('no');
+    }
+  };
+
+  const invia = async (evento: FormEvent) => {
     evento.preventDefault();
+    if (inviato.current) {
+      return;
+    }
+    inviato.current = true;
     setInCorso(true);
     setErrore(null);
-    soci.paga(p.id, metodo).then(onPagamento, (e: unknown) => {
-      setErrore(e instanceof ErroreApi ? e : new ErroreApi(0, 'Errore imprevisto', String(e)));
+    try {
+      const riferimento = await creaRiferimento();
+      onPagamento(await soci.paga(p.id, riferimento));
+    } catch (e: unknown) {
+      if (e instanceof ErroreApi && e.problema?.motivo === 'PAGAMENTO_GIA_RICHIESTO') {
+        // Il primo invio era arrivato: si segue quello
+        onPagamento(await soci.prenotazione(p.id).catch(() => p));
+        return;
+      }
+      setErrore(
+        e instanceof ErroreApi
+          ? e
+          : e instanceof ErroreCarta
+            ? new ErroreApi(0, 'Controlla la carta', e.message)
+            : new ErroreApi(0, 'Errore imprevisto', String(e)),
+      );
+      inviato.current = false;
       setInCorso(false);
-    });
+    }
   };
 
   return (
@@ -538,27 +709,56 @@ function ModuloPagamento({
         {maiuscola(bottiglie(p.bottiglie))} a {euro(p.prezzoPerBottiglia)}: {euro(p.totale)}. Da pagare entro le{' '}
         {ora(p.scadeIl)}, {traQuanto(p.scadeIl, adesso)}.
       </p>
-      <fieldset>
-        <legend>Carta di prova</legend>
-        <p className="campo__aiuto spazio-sotto">Stripe è in modalità test: nessun addebito vero.</p>
-        <div className="scelte">
-          {metodi.map((m) => (
-            <label key={m} className="scelta">
-              <input type="radio" name="metodo" value={m} checked={metodo === m} onChange={() => setMetodo(m)} />
-              <span>
-                <span className="scelta__nome">{carta(m).nome}</span>
-                <span className="scelta__aiuto">{carta(m).aiuto}</span>
-              </span>
-            </label>
-          ))}
-        </div>
+      <fieldset className="modulo-carta" aria-busy={stato.fase === 'carico'}>
+        <legend>Carta</legend>
+        {stato.fase === 'carico' && <p className="campo__aiuto">Carico il modulo di pagamento…</p>}
+        {stato.fase === 'non-configurato' && (
+          <Avviso tipo="attenzione" titolo="Pagamento con carta non configurato">
+            <p>
+              Manca la chiave pubblicabile di Stripe (STRIPE_PUBLISHABLE_KEY): la prenotazione resta tua fino alle{' '}
+              {ora(p.scadeIl)}, ma per ora non si può pagare.
+            </p>
+          </Avviso>
+        )}
+        {stato.fase === 'errore' && <p className="campo__aiuto">{stato.messaggio}</p>}
+        <div ref={contenitore} className="modulo-carta__campi" />
       </fieldset>
+      <ModalitaTest />
+      <p className="campo__aiuto">
+        Se la carta chiede la verifica 3D Secure della banca il pagamento non parte: GinVault non la gestisce. Usa
+        un’altra carta.
+      </p>
       {errore && <ErroreOperazione errore={errore} onChiudi={() => setErrore(null)} />}
-      <div className="modulo__azioni">
-        <button type="submit" className="pulsante" disabled={inCorso || !metodo}>
-          {inCorso ? 'Invio il pagamento…' : `Paga ${euro(p.totale)}`}
-        </button>
-      </div>
+      {annullo === 'no' ? (
+        <div className="modulo__azioni">
+          <button type="submit" className="pulsante" disabled={inCorso || stato.fase !== 'pronto'}>
+            {inCorso ? 'Invio il pagamento…' : `Paga ${euro(p.totale)}`}
+          </button>
+          <button type="button" className="pulsante pulsante--contorno" disabled={inCorso} onClick={() => setAnnullo('chiedo')}>
+            Annulla la prenotazione
+          </button>
+        </div>
+      ) : (
+        <div className="conferma-annullo" role="group" aria-labelledby="annullo-domanda">
+          <p id="annullo-domanda">
+            Annullare la prenotazione? {p.bottiglie === 1 ? 'La bottiglia torna disponibile' : `Le ${p.bottiglie} bottiglie tornano disponibili`}{' '}
+            per gli altri; dopo puoi prenotare di nuovo, se ce ne sono ancora.
+          </p>
+          <div className="modulo__azioni">
+            <button type="button" className="pulsante" disabled={annullo === 'in-corso'} onClick={() => void annulla()}>
+              {annullo === 'in-corso' ? 'Annullo…' : 'Sì, annulla'}
+            </button>
+            <button
+              type="button"
+              className="pulsante pulsante--contorno"
+              disabled={annullo === 'in-corso'}
+              onClick={() => setAnnullo('no')}
+            >
+              No, torno al pagamento
+            </button>
+          </div>
+        </div>
+      )}
     </form>
   );
 }
@@ -569,8 +769,8 @@ function PagamentoInCorso({ prenotazione: p }: { prenotazione: Prenotazione }) {
     <div className="scheda azione-soci__scheda pagamento-in-corso" role="status">
       <h2>Pagamento in corso</h2>
       <p>
-        {euro(p.totale)} con la carta «{carta(p.pagamento?.metodo ?? '').nome}». Stripe di solito risponde in pochi
-        secondi: l’esito compare qui e negli avvisi, anche se chiudi la pagina.
+        {euro(p.totale)} con la carta che hai inserito. Stripe di solito risponde in pochi secondi: l’esito compare qui
+        e negli avvisi, anche se chiudi la pagina. Con il pagamento partito la prenotazione non si annulla più.
       </p>
     </div>
   );
@@ -638,6 +838,8 @@ function Ritiro({ ritiro, numeri }: { ritiro: DatiRitiro; numeri: number[] }) {
 
 interface Tappa {
   chiave: string;
+  /** Il disegno sul sentiero. */
+  disegno: 'ricetta' | 'botanica' | 'lotti' | 'bottiglia';
   titolo: string;
   quando?: string;
   testo: string;
@@ -647,12 +849,19 @@ interface Tappa {
 /** "lotto 3f2a9c1e": le prime cifre dell'id, come sull'etichetta del sacco in magazzino. */
 const lotto = (lottoId: string) => `lotto ${lottoId.slice(0, 8)}`;
 
+/** Le bottiglie di chi guarda, se ne ha: l'ultima tappa del sentiero. */
+interface LeMieBottiglie {
+  numeri: number[];
+  confermataIl: string | null;
+  ritiro: DatiRitiro | null;
+}
+
 /**
  * Le tappe: la ricetta scelta dal panel e la botanica di stagione (da
  * Edizioni), poi i lotti con origine ed esito del controllo qualità (da
- * Produzione, se risponde).
+ * Produzione, se risponde), e alla fine le bottiglie di chi guarda.
  */
-function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null): Tappa[] {
+function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null, mie?: LeMieBottiglie): Tappa[] {
   const botanica = edizione.botanicaDiStagione;
   const annunciati = edizione.botanicaAnnunciataKg ?? edizione.botanicaDisponibileKg;
   const annunciata = edizione.tiraturaAnnunciata ?? edizione.tiratura;
@@ -660,6 +869,7 @@ function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null):
   return [
     {
       chiave: 'ricetta',
+      disegno: 'ricetta',
       titolo: 'La ricetta',
       quando: edizione.creataIl,
       testo: `Il distillatore ha annunciato l’edizione con la versione ${edizione.formulazione.versione} della ricetta, quella scelta dal panel d’assaggio. Per ${numero(annunciata)} bottiglie servivano ${numero(annunciati)} kg di ${botanica}.`,
@@ -671,6 +881,7 @@ function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null):
     },
     {
       chiave: 'botanica',
+      disegno: 'botanica',
       titolo: `La ${botanica}`,
       testo: meno
         ? `Il raccolto ha dato meno del previsto: ${numero(edizione.botanicaDisponibileKg)} kg invece di ${numero(annunciati)}, abbastanza per ${bottiglie(edizione.tiratura)}.`
@@ -681,7 +892,27 @@ function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null):
       ],
     },
     ...(lotti && lotti.lotti.length > 0 ? [tappaDeiLotti(lotti)] : []),
+    ...(mie && mie.numeri.length > 0 ? [tappaDelleBottiglie(edizione, mie)] : []),
   ];
+}
+
+/** L'arrivo: i numeri delle bottiglie di chi guarda e dove ritirarle. */
+function tappaDelleBottiglie(edizione: Edizione, mie: LeMieBottiglie): Tappa {
+  const una = mie.numeri.length === 1;
+  return {
+    chiave: 'bottiglia',
+    disegno: 'bottiglia',
+    titolo: una ? 'La tua bottiglia' : 'Le tue bottiglie',
+    quando: mie.confermataIl ?? undefined,
+    testo:
+      `${una ? 'È la bottiglia' : 'Sono le bottiglie'} ${numeriBottiglie(mie.numeri)} di ${numero(edizione.tiratura)}, ` +
+      `con il numero scritto sull’etichetta.` +
+      (mie.ritiro ? ` ${una ? 'La ritiri' : 'Le ritiri'} alla ${mie.ritiro.occasione}.` : ''),
+    dati: [
+      { etichetta: una ? 'Numero' : 'Numeri', valore: numeriBottiglie(mie.numeri) },
+      ...(mie.ritiro ? [{ etichetta: 'Ritiro', valore: `${giornoConNome(mie.ritiro.inizio)}, ${mie.ritiro.luogo}` }] : []),
+    ],
+  };
 }
 
 /** Ogni lotto arrivato per l'edizione: origine, kg, esito del controllo qualità, se è nelle bottiglie. */
@@ -691,11 +922,12 @@ function tappaDeiLotti(tracciabilita: DatiTracciabilita): Tappa {
   const primo = tracciabilita.lotti.map((l) => l.il).sort()[0];
   return {
     chiave: 'lotti',
+    disegno: 'lotti',
     titolo: usati.length === 1 ? 'Il lotto' : 'I lotti',
     quando: primo,
     testo:
       `Nella tua bottiglia c’è la ${tracciabilita.botanica} di ${usati.length === 1 ? 'un lotto' : `${numero(usati.length)} lotti`}, ` +
-      `tutti da ${tracciabilita.origineRichiesta} e conformi al controllo qualità del magazzino.` +
+      `${usati.length === 1 ? `da ${tracciabilita.origineRichiesta} e conforme` : `tutti da ${tracciabilita.origineRichiesta} e conformi`} al controllo qualità del magazzino.` +
       (scartati > 0
         ? ` ${scartati === 1 ? 'Un lotto è stato scartato' : `${numero(scartati)} lotti sono stati scartati`}: non entra nell’edizione.`
         : ''),
@@ -710,9 +942,33 @@ function tappaDeiLotti(tracciabilita: DatiTracciabilita): Tappa {
   };
 }
 
-/** Dalla ricetta alla bottiglia: le tappe una dopo l'altra, lungo un sentiero. */
-function Tracciabilita({ edizione, lotti }: { edizione: Edizione; lotti: DatiTracciabilita | null }) {
-  const tappe = tappeDellEdizione(edizione, lotti);
+/** Il disegno di una tappa, nel tondo sul sentiero. */
+function DisegnoTappa({ tappa, edizione, lotti }: { tappa: Tappa; edizione: Edizione; lotti: DatiTracciabilita | null }) {
+  switch (tappa.disegno) {
+    case 'ricetta':
+      return <DisegnoRicetta />;
+    case 'botanica':
+      return <Rametto botanica={edizione.botanicaDiStagione} className="tappa-disegno tappa-disegno--rametto" />;
+    case 'lotti':
+      return <DisegnoLotto conforme={lotti?.lotti.every((l) => l.esitoQualita !== 'NON_CONFORME') ?? true} />;
+    case 'bottiglia':
+      return <DisegnoBottiglia />;
+  }
+}
+
+/**
+ * Dalla ricetta alla bottiglia: le tappe una dopo l'altra lungo un sentiero
+ * che sale e scende, ognuna con il suo disegno. Sul telefono il sentiero
+ * scende in verticale.
+ */
+function Tracciabilita({
+  edizione,
+  lotti,
+  numeri,
+  confermataIl,
+  ritiro,
+}: { edizione: Edizione; lotti: DatiTracciabilita | null } & LeMieBottiglie) {
+  const tappe = tappeDellEdizione(edizione, lotti, { numeri, confermataIl, ritiro });
   return (
     <section className="tracciabilita" aria-labelledby="tracciabilita-titolo">
       <div className="contenitore">
@@ -723,27 +979,38 @@ function Tracciabilita({ edizione, lotti }: { edizione: Edizione; lotti: DatiTra
             {lotti && lotti.lotti.length > 0 ? ' e i lotti che l’hanno portata, con l’esito del controllo qualità.' : '.'}
           </p>
         </Appare>
-        <ol className="tappe">
-          {tappe.map((tappa, indice) => (
-            <li key={tappa.chiave} className="tappa">
-              <Appare className="tappa__corpo" ritardo={indice * 0.12}>
-                <p className="tappa__quando">{tappa.quando && <time dateTime={tappa.quando}>{data(tappa.quando)}</time>}</p>
-                <div className="scheda tappa__scheda">
-                  <h3>{tappa.titolo}</h3>
-                  <p>{tappa.testo}</p>
-                  <dl className="tappa__dati">
-                    {tappa.dati.map((dato) => (
-                      <div key={dato.etichetta}>
-                        <dt>{dato.etichetta}</dt>
-                        <dd>{dato.valore}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              </Appare>
-            </li>
-          ))}
-        </ol>
+        <div className="sentiero">
+          <svg className="sentiero__traccia" viewBox="0 0 1000 80" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d={sentiero(tappe.length)} />
+          </svg>
+          <ol className={`tappe tappe--${tappe.length}`}>
+            {tappe.map((tappa, indice) => (
+              <li key={tappa.chiave} className={`tappa tappa--${tappa.disegno}`}>
+                <Appare className="tappa__corpo" ritardo={indice * 0.12}>
+                  <div className="tappa__tondo">
+                    <DisegnoTappa tappa={tappa} edizione={edizione} lotti={lotti} />
+                  </div>
+                  <p className="tappa__quando">
+                    <span className="tappa__numero">Tappa {indice + 1}</span>
+                    {tappa.quando && <time dateTime={tappa.quando}>{data(tappa.quando)}</time>}
+                  </p>
+                  <div className="scheda tappa__scheda">
+                    <h3>{tappa.titolo}</h3>
+                    <p>{tappa.testo}</p>
+                    <dl className="tappa__dati">
+                      {tappa.dati.map((dato) => (
+                        <div key={dato.etichetta}>
+                          <dt>{dato.etichetta}</dt>
+                          <dd>{dato.valore}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                </Appare>
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
     </section>
   );

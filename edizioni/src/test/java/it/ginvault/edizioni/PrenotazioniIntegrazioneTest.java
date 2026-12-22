@@ -245,8 +245,8 @@ class PrenotazioniIntegrazioneTest {
                 .andExpect(jsonPath("$.prezzoSoci").value(45.00))
                 .andExpect(jsonPath("$.prezzoOnline").value(52.00))
                 .andExpect(jsonPath("$.minutiPerPagare").value(15))
-                .andExpect(jsonPath("$.metodiDiPagamento[0]").value("CARTA_DI_PROVA"))
-                .andExpect(jsonPath("$.metodiDiPagamento[1]").value("CARTA_DI_PROVA_RIFIUTATA"));
+                // Come si paga lo sa solo Pagamenti (il modulo di pagamento): nessun menu di carte qui
+                .andExpect(jsonPath("$.metodiDiPagamento").doesNotExist());
     }
 
     // ---------------------------------------------------------------- concorrenza

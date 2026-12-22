@@ -454,11 +454,11 @@ public class Edizione {
      *  - già confermata: lo stesso esito arrivato di nuovo, niente da fare.
      */
     public EsitoPrenotazione pagamentoRiuscito(Prenotazione prenotazione, UUID pagamentoId, String riferimento,
-                                               Instant adesso) {
+                                               String carta, Instant adesso) {
         verificaCheSiaDiQuesta(prenotazione);
         return switch (prenotazione.stato()) {
             case IN_ATTESA_PAGAMENTO -> {
-                prenotazione.conferma(pagamentoId, riferimento, numera(prenotazione.bottiglie()), adesso);
+                prenotazione.conferma(pagamentoId, riferimento, carta, numera(prenotazione.bottiglie()), adesso);
                 yield EsitoPrenotazione.CONFERMATA;
             }
             case ANNULLATA -> {
@@ -470,6 +470,12 @@ public class Edizione {
             }
             case CONFERMATA -> EsitoPrenotazione.GIA_REGISTRATO;
         };
+    }
+
+    /** Un esito senza la carta (come lo scriveva Pagamenti prima del modulo di pagamento). */
+    public EsitoPrenotazione pagamentoRiuscito(Prenotazione prenotazione, UUID pagamentoId, String riferimento,
+                                               Instant adesso) {
+        return pagamentoRiuscito(prenotazione, pagamentoId, riferimento, null, adesso);
     }
 
     /**
@@ -507,6 +513,38 @@ public class Edizione {
         prenotazione.annulla(CausaAnnullamento.SCADUTA, "Il tempo per pagare è finito il "
                 + DATA_E_ORA.format(prenotazione.scadeIl()) + ": le bottiglie sono tornate disponibili.", adesso);
         return true;
+    }
+
+    /**
+     * Chi ha prenotato rinuncia prima di pagare: la prenotazione è annullata
+     * (RINUNCIA) e le sue bottiglie tornano libere nella quota. Anche a tempo
+     * finito, se la scadenza non l'ha ancora annullata.
+     *
+     * Non si può più quando il pagamento è già partito: l'esito di Pagamenti
+     * è in arrivo e decide lui. Annullare adesso lascerebbe un addebito senza
+     * bottiglie (e un rimborso). Pagamento e annullamento bloccano la stessa
+     * riga dell'edizione: se arrivano insieme, uno solo passa e l'altro trova
+     * la prenotazione già cambiata (409).
+     *
+     * @throws AnnullamentoNonPossibile pagamento già partito, o prenotazione confermata o annullata (-> 409)
+     */
+    public void rinuncia(Prenotazione prenotazione, Instant adesso) {
+        verificaCheSiaDiQuesta(prenotazione);
+        if (prenotazione.stato() != StatoPrenotazione.IN_ATTESA_PAGAMENTO) {
+            throw new AnnullamentoNonPossibile(AnnullamentoNonPossibile.Motivo.PRENOTAZIONE_CHIUSA,
+                    prenotazione.stato() == StatoPrenotazione.CONFERMATA
+                            ? "La prenotazione è già pagata e confermata: non si annulla più."
+                            : "La prenotazione è già annullata.");
+        }
+        if (prenotazione.pagamentoRichiestoIl() != null) {
+            throw new AnnullamentoNonPossibile(AnnullamentoNonPossibile.Motivo.PAGAMENTO_IN_CORSO,
+                    "Il pagamento è già partito: tra pochi secondi la prenotazione sarà confermata o annullata,"
+                            + " e non si può più annullare.");
+        }
+        libera(prenotazione);
+        prenotazione.annulla(CausaAnnullamento.RINUNCIA, "Hai annullato la prenotazione prima di pagare: "
+                + (prenotazione.bottiglie() == 1 ? "la bottiglia è tornata disponibile."
+                        : "le bottiglie sono tornate disponibili."), adesso);
     }
 
     /** I numeri successivi a quelli già dati: dopo 111, per 2 bottiglie, 112 e 113. */

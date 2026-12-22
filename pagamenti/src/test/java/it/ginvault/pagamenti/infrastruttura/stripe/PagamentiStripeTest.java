@@ -1,6 +1,7 @@
 package it.ginvault.pagamenti.infrastruttura.stripe;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -74,6 +75,12 @@ class PagamentiStripeTest {
                 "GinVault: 2 bottiglie dell'edizione d'estate");
     }
 
+    /** La carta che Giulia scrive nel modulo di pagamento: arriva solo il ConfirmationToken. */
+    private static RichiestaDiPagamento conIlModulo(String token) {
+        return new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1234567", 9000, "eur",
+                MetodoDiPagamento.CARTA_INSERITA, "GinVault: 2 bottiglie dell'edizione d'estate", token);
+    }
+
     // ---------------------------------------------------------------- addebito
 
     @Test
@@ -124,6 +131,100 @@ class PagamentiStripeTest {
         assertThat(PagamentiStripe.idStripe(MetodoDiPagamento.CARTA_DI_PROVA)).isEqualTo("pm_card_visa");
         assertThat(PagamentiStripe.idStripe(MetodoDiPagamento.CARTA_DI_PROVA_RIFIUTATA))
                 .isEqualTo("pm_card_chargeDeclined");
+        assertThatThrownBy(() -> PagamentiStripe.idStripe(MetodoDiPagamento.CARTA_INSERITA))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // ---------------------------------------------------------------- la carta inserita nel modulo
+
+    @Test
+    void laCartaDelModuloSiPagaConIlConfirmationTokenSoloCarteESenza3DSecure() {
+        STRIPE.stubFor(post(urlEqualTo("/v1/payment_intents")).willReturn(okJson("""
+                {"id": "pi_giulia", "object": "payment_intent", "status": "succeeded",
+                 "amount": 9000, "currency": "eur",
+                 "payment_method": {"id": "pm_1Qx", "object": "payment_method", "type": "card",
+                                    "card": {"brand": "visa", "last4": "4242", "exp_month": 12, "exp_year": 2030}}}""")));
+
+        EsitoAddebito esito = provider.addebita(conIlModulo("ctoken_1QxGiulia"));
+
+        assertThat(esito).isEqualTo(new EsitoAddebito.Riuscito("pi_giulia", "Visa •••• 4242"));
+        STRIPE.verify(1, postRequestedFor(urlEqualTo("/v1/payment_intents"))
+                .withHeader("Idempotency-Key", equalTo("ginvault-pagamento-" + PRENOTAZIONE))
+                .withFormParam("amount", equalTo("9000"))
+                .withFormParam("currency", equalTo("eur"))
+                .withFormParam("confirm", equalTo("true"))
+                .withFormParam("confirmation_token", equalTo("ctoken_1QxGiulia"))
+                .withFormParam("allowed_payment_method_types[0]", equalTo("card"))
+                .withFormParam("error_on_requires_action", equalTo("true"))
+                .withFormParam("expand[0]", equalTo("payment_method"))
+                .withFormParam("payment_method", absent())
+                .withFormParam("automatic_payment_methods[enabled]", absent())
+                .withFormParam("metadata[prenotazioneId]", equalTo(PRENOTAZIONE.toString())));
+    }
+
+    @Test
+    void unaCartaDelModuloCheChiedeIl3DSecureFallisceConUnMessaggioChiaro() {
+        // error_on_requires_action: Stripe non lascia il PaymentIntent in attesa, risponde con un card_error
+        STRIPE.stubFor(post(urlEqualTo("/v1/payment_intents")).willReturn(aResponse().withStatus(402)
+                .withHeader("Content-Type", "application/json").withBody("""
+                        {"error": {"type": "card_error", "code": "authentication_required",
+                         "decline_code": "authentication_required",
+                         "message": "Your card was declined. This transaction requires authentication.",
+                         "payment_intent": {"id": "pi_3ds", "object": "payment_intent",
+                                            "status": "requires_payment_method"}}}""")));
+
+        EsitoAddebito esito = provider.addebita(conIlModulo("ctoken_carta3ds"));
+
+        assertThat(esito).isInstanceOfSatisfying(EsitoAddebito.Rifiutato.class, rifiuto -> {
+            assertThat(rifiuto.motivo()).isEqualTo(MotivoRifiuto.AUTENTICAZIONE_RICHIESTA);
+            assertThat(rifiuto.codice()).isEqualTo("authentication_required");
+            assertThat(rifiuto.riferimento()).isEqualTo("pi_3ds");
+            assertThat(rifiuto.spiegazione()).contains("3D Secure").contains("GinVault non gestisce")
+                    .contains("un'altra carta");
+        });
+    }
+
+    @Test
+    void unaCartaDelModuloRifiutataDallaBancaEUnRifiutoNormale() {
+        STRIPE.stubFor(post(urlEqualTo("/v1/payment_intents")).willReturn(aResponse().withStatus(402)
+                .withHeader("Content-Type", "application/json").withBody("""
+                        {"error": {"type": "card_error", "code": "card_declined", "decline_code": "generic_decline",
+                         "message": "Your card was declined."}}""")));
+
+        assertThat(provider.addebita(conIlModulo("ctoken_cartaRifiutata"))).isEqualTo(new EsitoAddebito.Rifiutato(
+                MotivoRifiuto.CARTA_RIFIUTATA, "generic_decline", "La banca ha rifiutato la carta.", null));
+    }
+
+    @Test
+    void unTokenScadutoOGiaUsatoDiceDiReinserireLaCarta() {
+        STRIPE.stubFor(post(urlEqualTo("/v1/payment_intents")).willReturn(aResponse().withStatus(400)
+                .withHeader("Content-Type", "application/json").withBody("""
+                        {"error": {"type": "invalid_request_error", "code": "resource_missing",
+                         "param": "confirmation_token",
+                         "message": "No such confirmation_token: 'ctoken_vecchio'"}}""")));
+
+        EsitoAddebito esito = provider.addebita(conIlModulo("ctoken_vecchio"));
+
+        assertThat(esito).isInstanceOfSatisfying(EsitoAddebito.Rifiutato.class, rifiuto -> {
+            assertThat(rifiuto.motivo()).isEqualTo(MotivoRifiuto.RICHIESTA_NON_VALIDA);
+            assertThat(rifiuto.spiegazione()).contains("inserisci la carta");
+        });
+    }
+
+    @Test
+    void laCartaPerLaRicevutaHaMarcaEUltimeQuattroCifre() {
+        assertThat(PagamentiStripe.carta(paymentIntentCon("mastercard", "4444"))).isEqualTo("Mastercard •••• 4444");
+        assertThat(PagamentiStripe.carta(paymentIntentCon("amex", "8431"))).isEqualTo("American Express •••• 8431");
+        assertThat(PagamentiStripe.carta(paymentIntentCon("unknown", "0005"))).isEqualTo("Carta •••• 0005");
+        assertThat(PagamentiStripe.carta(new com.stripe.model.PaymentIntent())).isNull();
+    }
+
+    private static com.stripe.model.PaymentIntent paymentIntentCon(String marca, String ultime) {
+        return com.stripe.net.ApiResource.GSON.fromJson("""
+                {"id": "pi_1", "object": "payment_intent", "status": "succeeded",
+                 "payment_method": {"id": "pm_1", "object": "payment_method", "type": "card",
+                                    "card": {"brand": "%s", "last4": "%s"}}}""".formatted(marca, ultime),
+                com.stripe.model.PaymentIntent.class);
     }
 
     @Test

@@ -1,13 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Edizione } from './edizioni';
 import {
-  carta,
-  estiva,
+  confermataDaPoco,
   fase,
   nomeEdizione,
   numeriBottiglie,
+  passo,
   possibilita,
+  soci,
   type Prenotazione,
   type RegoleDiVendita,
 } from './soci';
@@ -19,7 +20,6 @@ const REGOLE: RegoleDiVendita = {
   prezzoSoci: 45,
   prezzoOnline: 52,
   minutiPerPagare: 15,
-  metodiDiPagamento: ['CARTA_DI_PROVA', 'CARTA_DI_PROVA_RIFIUTATA'],
 };
 
 type PerPossibilita = Pick<Edizione, 'id' | 'stato' | 'quote' | 'prenotate'>;
@@ -79,7 +79,7 @@ describe('a che punto è una prenotazione (fase)', () => {
   });
 
   it('in pagamento appena parte la richiesta, anche oltre la scadenza: decide la SAGA', () => {
-    const pagamento = { metodo: 'CARTA_DI_PROVA', richiestoIl: '2026-06-02T09:14:00Z', riferimento: null, confermataIl: null };
+    const pagamento = { richiestoIl: '2026-06-02T09:14:00Z', riferimento: null, carta: null, confermataIl: null };
     expect(fase(prenotazione({ pagamento }), prima)).toBe('IN_PAGAMENTO');
     expect(fase(prenotazione({ pagamento }), dopo)).toBe('IN_PAGAMENTO');
   });
@@ -87,6 +87,70 @@ describe('a che punto è una prenotazione (fase)', () => {
   it('confermata e annullata restano tali', () => {
     expect(fase(prenotazione({ stato: 'CONFERMATA', numeriBottiglia: [112, 113] }), dopo)).toBe('CONFERMATA');
     expect(fase(prenotazione({ stato: 'ANNULLATA' }), prima)).toBe('ANNULLATA');
+  });
+});
+
+describe('i tre passi della prenotazione (passo)', () => {
+  const adesso = new Date('2026-06-02T09:10:00Z');
+  const confermata = prenotazione({
+    stato: 'CONFERMATA',
+    numeriBottiglia: [112, 113],
+    pagamento: {
+      richiestoIl: '2026-06-02T09:04:00Z',
+      riferimento: 'pi_1',
+      carta: 'Visa •••• 4242',
+      confermataIl: '2026-06-02T09:05:00Z',
+    },
+  });
+
+  it('senza prenotazioni in corso si sceglie la quantità', () => {
+    expect(passo([], adesso)).toBe('QUANTITA');
+    expect(passo([prenotazione({ stato: 'ANNULLATA' })], adesso)).toBe('QUANTITA');
+  });
+
+  it('con una prenotazione da pagare (anche a tempo finito) si è al pagamento', () => {
+    expect(passo([prenotazione()], adesso)).toBe('PAGAMENTO');
+    expect(passo([prenotazione()], new Date('2026-06-02T09:16:00Z'))).toBe('PAGAMENTO');
+  });
+
+  it('con il pagamento partito, o appena riuscito, si è alla conferma', () => {
+    const inCorso = prenotazione({
+      pagamento: { richiestoIl: '2026-06-02T09:09:00Z', riferimento: null, carta: null, confermataIl: null },
+    });
+    expect(passo([inCorso], adesso)).toBe('CONFERMA');
+    expect(passo([confermata], adesso)).toBe('CONFERMA');
+    expect(confermataDaPoco([confermata], adesso)).toBe(confermata);
+  });
+
+  it('la ricevuta resta 15 minuti, o finché non la si chiude', () => {
+    expect(passo([confermata], new Date('2026-06-02T09:20:00Z'))).toBe('CONFERMA');
+    expect(passo([confermata], new Date('2026-06-02T09:21:00Z'))).toBe('QUANTITA');
+    expect(passo([confermata], adesso, 'p1')).toBe('QUANTITA');
+    expect(confermataDaPoco([confermata], adesso, 'p1')).toBeUndefined();
+  });
+});
+
+describe('annullare prima di pagare', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('è una POST sull’annullamento della prenotazione', async () => {
+    const finta = vi.fn(
+      async (_percorso: string, _opzioni?: RequestInit) =>
+        new Response(JSON.stringify(prenotazione({ stato: 'ANNULLATA' })), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+    vi.stubGlobal('fetch', finta);
+    vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=abc' });
+
+    const annullata = await soci.annulla('p 1');
+
+    expect(annullata.stato).toBe('ANNULLATA');
+    expect(finta.mock.calls[0][0]).toBe('/api/edizioni/prenotazioni/p%201/annullamento');
+    expect(finta.mock.calls[0][1]?.method).toBe('POST');
   });
 });
 
@@ -152,22 +216,12 @@ describe('parole dell’area soci', () => {
     expect(numeriBottiglie([110, 111, 112])).toBe('n. 110, 111 e 112');
   });
 
-  it('le carte di prova del menu, e un nome comunque per le altre', () => {
-    expect(carta('CARTA_DI_PROVA').nome).toBe('Visa di prova');
-    expect(carta('CARTA_DI_PROVA_RIFIUTATA').nome).toBe('Carta rifiutata');
-    // le prenotazioni pagate prima della versione 2 hanno ancora l'id di Stripe
-    expect(carta('pm_card_visa').nome).toBe('Visa di prova');
-    expect(carta('ALTRA_CARTA')).toEqual({ nome: 'ALTRA_CARTA', aiuto: 'Carta di prova.' });
-  });
-
-  it('il nome dell’edizione dalla stagione dell’annuncio, la lavanda solo d’estate', () => {
+  it('il nome dell’edizione dalla stagione dell’annuncio', () => {
     expect(nomeEdizione({ creataIl: '2026-06-01T10:00:00Z' })).toBe('Edizione d’estate 2026');
-    expect(estiva('Edizione d’estate 2026')).toBe(true);
-    expect(estiva(nomeEdizione({ creataIl: '2026-11-11T10:00:00Z' }))).toBe(false);
+    expect(nomeEdizione({ creataIl: '2026-11-11T10:00:00Z' })).toBe('Edizione d’autunno 2026');
   });
 
   it('con la stagione scelta il nome segue la scelta, non il mese', () => {
     expect(nomeEdizione({ creataIl: '2026-12-14T10:00:00Z', stagione: 'ESTATE' })).toBe('Edizione d’estate 2026');
-    expect(estiva(nomeEdizione({ creataIl: '2026-12-14T10:00:00Z', stagione: 'ESTATE' }))).toBe(true);
   });
 });

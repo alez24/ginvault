@@ -7,6 +7,7 @@ import logoWebp from '../assets/logo.webp';
 import { accessibile, etichettaDi, nomeDelRuolo, paginaDelRuolo, paginaDi, vociDelMenu } from '../navigazione';
 import { useSessione } from '../sessione/Sessione';
 import { Avviso } from './Avviso';
+import { Campanella } from './Campanella';
 
 /** Il logo, il menu (diverso per ruolo), il nome dell'utente, "Agisci come…" ed "Esci". */
 export function Intestazione() {
@@ -59,6 +60,8 @@ export function Intestazione() {
             <img src={logoPng} alt="GinVault" width={184} height={129} />
           </picture>
         </Link>
+
+        <Campanella />
 
         <button
           type="button"

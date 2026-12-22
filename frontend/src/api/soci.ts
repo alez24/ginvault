@@ -17,7 +17,8 @@ export const NOMI_STATI_PRENOTAZIONE: Record<StatoPrenotazione, string> = {
   ANNULLATA: 'Annullata',
 };
 
-export type CausaAnnullamento = 'PAGAMENTO_RIFIUTATO' | 'SCADUTA';
+/** RINUNCIA: chi ha prenotato l'ha annullata prima di pagare. */
+export type CausaAnnullamento = 'PAGAMENTO_RIFIUTATO' | 'SCADUTA' | 'RINUNCIA';
 
 /** Dove e quando si ritirano le bottiglie: un'esperienza del club. */
 export interface Ritiro {
@@ -52,8 +53,11 @@ export interface Prenotazione {
   prenotataIl: string;
   /** Entro quando pagare: dopo, la prenotazione si annulla da sola. */
   scadeIl: string;
-  /** null finché non si chiede di pagare; riferimento (opaco, del provider) e confermataIl con il pagamento riuscito. */
-  pagamento: { metodo: string; richiestoIl: string; riferimento: string | null; confermataIl: string | null } | null;
+  /**
+   * null finché non si chiede di pagare. Con il pagamento riuscito arriva la
+   * ricevuta: riferimento (opaco, del provider), carta ("Visa •••• 4242") e confermataIl.
+   */
+  pagamento: { richiestoIl: string; riferimento: string | null; carta: string | null; confermataIl: string | null } | null;
   /** I numeri delle bottiglie, assegnati alla conferma (vuoto prima). */
   numeriBottiglia: number[];
   annullamento: { causa: CausaAnnullamento; spiegazione: string | null; annullataIl: string } | null;
@@ -70,8 +74,6 @@ export interface RegoleDiVendita {
   prezzoSoci: number;
   prezzoOnline: number;
   minutiPerPagare: number;
-  /** Le carte di prova di Stripe che si possono scegliere. */
-  metodiDiPagamento: string[];
 }
 
 const BASE = '/api/edizioni';
@@ -85,10 +87,55 @@ export const soci = {
   /** Serve sempre maggiorenne: true (chi compra conferma di avere almeno 18 anni), in prelazione come online. */
   prenota: (edizioneId: string, bottiglie: number, maggiorenne = false) =>
     api<Prenotazione>('POST', `${BASE}/edizioni/${id(edizioneId)}/prenotazioni`, { bottiglie, maggiorenne }),
-  /** 202: il pagamento è partito, l'esito si legge rileggendo la prenotazione. */
-  paga: (prenotazioneId: string, metodo: string) =>
-    api<Prenotazione>('POST', `${BASE}/prenotazioni/${id(prenotazioneId)}/pagamento`, { metodo }),
+  /**
+   * 202: il pagamento è partito, l'esito si legge rileggendo la prenotazione.
+   * metodoPagamento è il riferimento creato dal modulo della carta
+   * (ConfirmationToken): per Edizioni opaco, va a Pagamenti così com'è.
+   */
+  paga: (prenotazioneId: string, metodoPagamento: string) =>
+    api<Prenotazione>('POST', `${BASE}/prenotazioni/${id(prenotazioneId)}/pagamento`, { metodoPagamento }),
+  /**
+   * Annulla la prenotazione prima di pagarla: le bottiglie tornano disponibili.
+   * 409 PAGAMENTO_IN_CORSO se il pagamento è già partito (decide l'esito).
+   */
+  annulla: (prenotazioneId: string) =>
+    api<Prenotazione>('POST', `${BASE}/prenotazioni/${id(prenotazioneId)}/annullamento`),
 };
+
+/** I tre passi della prenotazione: quante bottiglie, il pagamento, la conferma. */
+export type Passo = 'QUANTITA' | 'PAGAMENTO' | 'CONFERMA';
+
+/** Quanto resta in vista la conferma di un pagamento appena riuscito (poi i numeri sono in alto e nel ritiro). */
+export const CONFERMA_RECENTE_MS = 15 * 60_000;
+
+/**
+ * A che passo è chi guarda l'edizione:
+ * - PAGAMENTO: ha una prenotazione da pagare (o a tempo finito, che si sta annullando);
+ * - CONFERMA: il pagamento è partito e si aspetta l'esito, oppure è appena riuscito
+ *   (la ricevuta, finché non la chiude);
+ * - QUANTITA: altrimenti, si sceglie quante bottiglie prenotare.
+ */
+export function passo(mie: Prenotazione[], adesso: Date, ricevutaChiusa: string | null = null): Passo {
+  const attiva = mie.find((p) => p.stato === 'IN_ATTESA_PAGAMENTO');
+  if (attiva) {
+    return fase(attiva, adesso) === 'IN_PAGAMENTO' ? 'CONFERMA' : 'PAGAMENTO';
+  }
+  return confermataDaPoco(mie, adesso, ricevutaChiusa) ? 'CONFERMA' : 'QUANTITA';
+}
+
+/** L'ultima prenotazione, se è stata confermata da meno di 15 minuti e la ricevuta è ancora aperta. */
+export function confermataDaPoco(
+  mie: Prenotazione[],
+  adesso: Date,
+  ricevutaChiusa: string | null = null,
+): Prenotazione | undefined {
+  const ultima = mie[0];
+  const confermataIl = ultima?.stato === 'CONFERMATA' ? ultima.pagamento?.confermataIl : null;
+  if (!ultima || !confermataIl || ricevutaChiusa === ultima.id) {
+    return undefined;
+  }
+  return adesso.getTime() - Date.parse(confermataIl) <= CONFERMA_RECENTE_MS ? ultima : undefined;
+}
 
 /** Il percorso della pagina di un'edizione nell'area soci. */
 export const percorsoEdizioneSoci = (edizioneId: string) => `/soci/edizioni/${encodeURIComponent(edizioneId)}`;
@@ -96,11 +143,6 @@ export const percorsoEdizioneSoci = (edizioneId: string) => `/soci/edizioni/${en
 /** "Edizione d’estate 2026": il nome sull'etichetta, dalla stagione scelta e dall'anno dell'annuncio. */
 export function nomeEdizione(edizione: { creataIl: string; stagione?: Stagione | null }): string {
   return edizioneDellaStagione(edizione.creataIl, edizione.stagione);
-}
-
-/** La lavanda è il colore della sola edizione d'estate. */
-export function estiva(nome: string): boolean {
-  return /estate/i.test(nome);
 }
 
 /** "n. 112 e 113", "n. 112", "n. 110, 111 e 112". */
@@ -113,35 +155,9 @@ export function numeriBottiglie(numeri: number[]): string {
   return `n. ${primi.length ? `${primi.join(', ')} e ` : ''}${ultimi[0]}`;
 }
 
-const VISA_DI_PROVA = {
-  nome: 'Visa di prova',
-  aiuto: 'Il pagamento va a buon fine: la prenotazione si conferma e le bottiglie prendono il loro numero.',
-};
-const CARTA_RIFIUTATA = {
-  nome: 'Carta rifiutata',
-  aiuto: 'La banca rifiuta l’addebito: la prenotazione si annulla e le bottiglie tornano disponibili.',
-};
-
-/**
- * Le carte di prova, con le parole per sceglierle. Le chiavi sono i metodi di
- * GinVault (metodiDiPagamento delle regole di Edizioni): gli id di Stripe li
- * conosce solo Pagamenti. Le due chiavi pm_card_* servono solo a mostrare le
- * prenotazioni pagate prima della versione 2 del contratto.
- */
-const CARTE: Record<string, { nome: string; aiuto: string }> = {
-  CARTA_DI_PROVA: VISA_DI_PROVA,
-  CARTA_DI_PROVA_RIFIUTATA: CARTA_RIFIUTATA,
-  pm_card_visa: VISA_DI_PROVA,
-  pm_card_chargeDeclined: CARTA_RIFIUTATA,
-};
-
-export function carta(metodo: string): { nome: string; aiuto: string } {
-  return CARTE[metodo] ?? { nome: metodo, aiuto: 'Carta di prova.' };
-}
-
 /**
  * A che punto è una prenotazione, per decidere cosa mostrare:
- * - DA_PAGARE: si sceglie la carta;
+ * - DA_PAGARE: si inserisce la carta;
  * - IN_PAGAMENTO: il pagamento è partito, l'esito arriva tra poco;
  * - TEMPO_FINITO: in attesa ma oltre la scadenza (Edizioni la annulla entro 30 secondi);
  * - CONFERMATA, ANNULLATA: com'è finita.

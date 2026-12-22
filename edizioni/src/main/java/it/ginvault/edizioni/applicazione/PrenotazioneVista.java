@@ -17,7 +17,7 @@ import it.ginvault.edizioni.dominio.StatoPrenotazione;
  * Quello che l'API restituisce di una prenotazione (JSON):
  *   {"id", "edizione": {"id", "botanicaDiStagione", "origineBotanica", "tiratura", "creataIl"},
  *    "canale", "bottiglie", "prezzoPerBottiglia", "totale", "stato", "prenotataIl", "scadeIl",
- *    "pagamento": {"metodo", "richiestoIl", "riferimento", "confermataIl"},
+ *    "pagamento": {"richiestoIl", "riferimento", "carta", "confermataIl"},
  *    "numeriBottiglia": [112, 113],
  *    "annullamento": {"causa", "spiegazione", "annullataIl"},
  *    "rimborso": {"richiestoIl", "eseguitoIl", "riferimento"},
@@ -40,10 +40,11 @@ public record PrenotazioneVista(UUID id, EdizioneInBreve edizione, Canale canale
     }
 
     /**
-     * La carta scelta e quando; riferimento (l'id opaco presso il provider) e
-     * confermataIl arrivano con il pagamento riuscito.
+     * Quando si è chiesto di pagare; riferimento (l'id opaco presso il
+     * provider), carta ("Visa •••• 4242") e confermataIl arrivano con il
+     * pagamento riuscito: sono la ricevuta.
      */
-    public record Pagamento(String metodo, Instant richiestoIl, String riferimento, Instant confermataIl) {
+    public record Pagamento(Instant richiestoIl, String riferimento, String carta, Instant confermataIl) {
     }
 
     /** Perché e quando: carta rifiutata (con la spiegazione di Pagamenti) o tempo finito. */
@@ -58,8 +59,8 @@ public record PrenotazioneVista(UUID id, EdizioneInBreve edizione, Canale canale
         EdizioneInBreve inBreve = new EdizioneInBreve(edizione.id(), edizione.botanicaDiStagione(),
                 edizione.stagione(), edizione.origineBotanica(), edizione.tiratura().bottiglie(), edizione.creataIl());
         Pagamento pagamento = prenotazione.pagamentoRichiestoIl() == null ? null
-                : new Pagamento(prenotazione.metodoPagamento(), prenotazione.pagamentoRichiestoIl(),
-                        prenotazione.riferimentoPagamento(), prenotazione.confermataIl());
+                : new Pagamento(prenotazione.pagamentoRichiestoIl(), prenotazione.riferimentoPagamento(),
+                        prenotazione.carta(), prenotazione.confermataIl());
         Annullamento annullamento = prenotazione.annullataIl() == null ? null
                 : new Annullamento(prenotazione.causaAnnullamento(), prenotazione.spiegazioneAnnullamento(),
                         prenotazione.annullataIl());

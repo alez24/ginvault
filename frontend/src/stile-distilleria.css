@@ -784,23 +784,14 @@
   width: 280%;
   aspect-ratio: 1;
   border-radius: 50%;
+  /* La tinta della stagione dell'edizione (stagione--estate...: stile.css) */
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--salvia) 50%, transparent) 0%,
-    color-mix(in srgb, var(--salvia) 16%, transparent) 42%,
+    color-mix(in srgb, var(--stagione, var(--salvia)) 55%, transparent) 0%,
+    color-mix(in srgb, var(--stagione, var(--salvia)) 20%, transparent) 42%,
     transparent 68%
   );
   transform: translate(-50%, -50%);
-}
-
-/* L'edizione d'estate ha l'alone di lavanda */
-.pagina--estate .etichetta-edizione__alone {
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--lavanda) 55%, transparent) 0%,
-    color-mix(in srgb, var(--lavanda) 20%, transparent) 42%,
-    transparent 68%
-  );
 }
 
 .etichetta-edizione .cartellino {
@@ -1552,4 +1543,16 @@ select.campo__input {
     padding-top: 0.15rem;
     text-align: right;
   }
+}
+
+/* ---- le edizioni hanno il colore della loro stagione ---- */
+
+.carta--stagione {
+  border-top: 4px solid var(--stagione);
+}
+
+.carta__stagione {
+  align-self: flex-start;
+  width: fit-content;
+  margin-bottom: 0.6rem;
 }

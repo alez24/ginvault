@@ -47,16 +47,14 @@ public class ServizioPrenotazioni {
     private final PrenotazioneRepository prenotazioni;
     private final Club club;
     private final RegoleDiVendita regole;
-    private final MetodiDiPagamento metodi;
     private final Clock orologio;
 
     public ServizioPrenotazioni(EdizioneRepository edizioni, PrenotazioneRepository prenotazioni, Club club,
-                                RegoleDiVendita regole, MetodiDiPagamento metodi, Clock orologio) {
+                                RegoleDiVendita regole, Clock orologio) {
         this.edizioni = edizioni;
         this.prenotazioni = prenotazioni;
         this.club = club;
         this.regole = regole;
-        this.metodi = metodi;
         this.orologio = orologio;
     }
 
@@ -96,16 +94,34 @@ public class ServizioPrenotazioni {
      * @throws it.ginvault.edizioni.dominio.PagamentoNonPossibile già chiesto, tempo finito, chiusa (-> 409)
      */
     @Transactional
-    public PrenotazioneVista paga(UUID id, String acquirente, String metodo) {
-        if (!metodi.accetta(metodo)) {
-            throw new MetodoNonAccettato(metodo, metodi.accettati());
-        }
+    public PrenotazioneVista paga(UUID id, String acquirente, String metodoPagamento) {
         UUID edizioneId = prenotazioni.edizioneDi(id, acquirente).orElseThrow(() -> new PrenotazioneNonTrovata(id));
         Edizione edizione = edizioni.findPerModifica(edizioneId).orElseThrow(() -> new EdizioneNonTrovata(edizioneId));
         Prenotazione prenotazione = prenotazioni.findByIdAndAcquirente(id, acquirente)
                 .orElseThrow(() -> new PrenotazioneNonTrovata(id));
-        prenotazione.richiediPagamento(metodo, descrizione(prenotazione, edizione), orologio.instant());
+        prenotazione.richiediPagamento(metodoPagamento, descrizione(prenotazione, edizione), orologio.instant());
         prenotazioni.save(prenotazione);
+        return PrenotazioneVista.di(prenotazione, edizione, club.ritiroPer(edizione));
+    }
+
+    /**
+     * Annulla una mia prenotazione non ancora pagata: le bottiglie tornano
+     * libere (PrenotazioneAnnullata, causa RINUNCIA). Blocca prima la riga
+     * dell'edizione, come paga: un pagamento chiesto nello stesso istante si
+     * mette in fila, e solo uno dei due passa.
+     *
+     * @throws PrenotazioneNonTrovata non c'è, o è di un altro (-> 404)
+     * @throws it.ginvault.edizioni.dominio.AnnullamentoNonPossibile pagamento già partito, o chiusa (-> 409)
+     */
+    @Transactional
+    public PrenotazioneVista annulla(UUID id, String acquirente) {
+        UUID edizioneId = prenotazioni.edizioneDi(id, acquirente).orElseThrow(() -> new PrenotazioneNonTrovata(id));
+        Edizione edizione = edizioni.findPerModifica(edizioneId).orElseThrow(() -> new EdizioneNonTrovata(edizioneId));
+        Prenotazione prenotazione = prenotazioni.findByIdAndAcquirente(id, acquirente)
+                .orElseThrow(() -> new PrenotazioneNonTrovata(id));
+        edizione.rinuncia(prenotazione, orologio.instant());
+        prenotazioni.save(prenotazione);
+        edizioni.save(edizione);
         return PrenotazioneVista.di(prenotazione, edizione, club.ritiroPer(edizione));
     }
 
@@ -119,9 +135,10 @@ public class ServizioPrenotazioni {
      * @throws PrenotazioneNonTrovata un esito per una prenotazione che non c'è (-> edizioni.dlt)
      */
     @Transactional
-    public EsitoPrenotazione pagamentoRiuscito(UUID prenotazioneId, UUID pagamentoId, String riferimento) {
+    public EsitoPrenotazione pagamentoRiuscito(UUID prenotazioneId, UUID pagamentoId, String riferimento,
+                                               String carta) {
         return conEdizioneBloccata(prenotazioneId, (edizione, prenotazione) ->
-                edizione.pagamentoRiuscito(prenotazione, pagamentoId, riferimento, orologio.instant()));
+                edizione.pagamentoRiuscito(prenotazione, pagamentoId, riferimento, carta, orologio.instant()));
     }
 
     /** PagamentoFallito: annulla e libera le bottiglie (compensazione). */
@@ -187,7 +204,7 @@ public class ServizioPrenotazioni {
     }
 
     public RegoleDiVenditaVista regole() {
-        return RegoleDiVenditaVista.di(regole, metodi);
+        return RegoleDiVenditaVista.di(regole);
     }
 
     // ---------------------------------------------------------------- aiuti

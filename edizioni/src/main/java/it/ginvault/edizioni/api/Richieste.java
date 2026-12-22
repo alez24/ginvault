@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -81,14 +82,16 @@ public final class Richieste {
     }
 
     /**
-     * POST /prenotazioni/{id}/pagamento, ad esempio {"metodo": "CARTA_DI_PROVA"}.
-     * Le carte accettate sono in GET /regole-di-vendita (metodiDiPagamento):
-     * una carta fuori dal menu -> 400 dal servizio.
+     * POST /prenotazioni/{id}/pagamento, ad esempio {"metodoPagamento": "ctoken_1Qx..."}.
+     * Il riferimento che il modulo di pagamento ha creato nel browser: per
+     * Edizioni è opaco (non sa che è di Stripe), si controlla solo la forma e
+     * va a Pagamenti così com'è. Vale una volta sola.
      */
     public record Pagamento(
-            @NotBlank(message = "serve il metodo di pagamento (es. CARTA_DI_PROVA)")
-            @Size(max = 64, message = "al massimo 64 caratteri")
-            String metodo) {
+            @NotBlank(message = "serve il metodo di pagamento, creato dal modulo di pagamento")
+            @Size(max = 255, message = "al massimo 255 caratteri")
+            @Pattern(regexp = "[A-Za-z0-9_]+", message = "solo lettere, cifre e trattino basso")
+            String metodoPagamento) {
     }
 
     /** Il riferimento alla formulazione di Ricette. */

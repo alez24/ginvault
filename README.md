@@ -119,7 +119,8 @@ cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | un client OAuth "Applicazione web" dalla [Google Cloud Console](https://console.cloud.google.com), con redirect `http://localhost/login/oauth2/code/google` e `http://localhost:8080/login/oauth2/code/google` |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | una OAuth App di GitHub (*Settings → Developer settings*): homepage `http://localhost`, callback `http://localhost/login/oauth2/code/github` |
 | `RUOLI_SOCIO`, `RUOLI_DISTILLATORE`, `RUOLI_RESP_ACQUISTI`, `RUOLI_ADMIN` | chi ha quale ruolo, separati da virgola: `google:<email>` o `github:<login>`. Ogni account è anche CLIENTE; chi non è in nessun elenco è solo CLIENTE |
-| `STRIPE_SECRET_KEY` | una chiave **di test** (`sk_test_...`) dalla dashboard di Stripe |
+| `STRIPE_SECRET_KEY` | la chiave segreta **di test** (`sk_test_...`) dalla dashboard di Stripe |
+| `STRIPE_PUBLISHABLE_KEY` | la chiave pubblicabile **di test** (`pk_test_...`) dello stesso account: serve al modulo della carta nel browser |
 | `EDIZIONI_DB_PASSWORD` … `NOTIFICHE_DB_PASSWORD` | sei password a piacere, una per database (per esempio `openssl rand -base64 18`) |
 
 > Per provare tutte e tre le storie con un solo login, metti lo stesso account in

@@ -5,11 +5,13 @@
 #
 # I valori non stanno in nessun file del repository:
 #   - gateway-segreti  client id/secret OAuth ed elenchi RUOLI_*, letti dal .env
-#                      (senza STRIPE_SECRET_KEY e senza le *_DB_PASSWORD di Compose)
-#   - pagamenti-stripe la sola chiave segreta di Stripe (STRIPE_SECRET_KEY),
-#                      letta dal .env: il pod di pagamenti non vede i segreti
-#                      OAuth. Lo script dice se la chiave c'e' ed e' di test,
-#                      senza stamparla
+#                      (senza le chiavi STRIPE_* e senza le *_DB_PASSWORD di Compose)
+#   - pagamenti-stripe le due chiavi di test di Stripe, lette dal .env: la
+#                      segreta (STRIPE_SECRET_KEY) e la pubblicabile
+#                      (STRIPE_PUBLISHABLE_KEY, per il modulo di pagamento nel
+#                      browser). Il pod di pagamenti non vede i segreti OAuth.
+#                      Lo script dice se le chiavi ci sono e sono di test,
+#                      senza stamparle
 #   - edizioni-db,     utente e password di Postgres, uno per database. La
 #     ricette-db,      password viene generata a caso la PRIMA volta e poi non
 #     magazzino-db,    viene piu' toccata: il database, una volta inizializzato
@@ -45,11 +47,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Creazione del namespace fallita' }
 # --server-side: l'apply classico salverebbe una copia dell'oggetto (valori
 # compresi) nell'annotazione last-applied-configuration, che "kubectl describe"
 # mostra. Con il server-side apply questa copia non esiste.
-# Al gateway vanno solo le sue righe: non la chiave di Stripe (e' di
+# Al gateway vanno solo le sue righe: non le chiavi di Stripe (sono di
 # pagamenti) ne' le password dei database di Compose (*_DB_PASSWORD). Le righe
 # scelte finiscono in un file temporaneo, scritto in UTF-8 SENZA BOM (con il BOM
 # kubectl leggerebbe male la prima riga), cancellato subito dopo.
-$righeGateway = Get-Content $envFile | Where-Object { $_ -notmatch '^\s*(STRIPE_SECRET_KEY|[A-Z]+_DB_PASSWORD)\s*=' }
+$righeGateway = Get-Content $envFile | Where-Object { $_ -notmatch '^\s*(STRIPE_[A-Z_]+|[A-Z]+_DB_PASSWORD)\s*=' }
 $envGateway = [System.IO.Path]::GetTempFileName()
 try {
     [System.IO.File]::WriteAllLines($envGateway, [string[]]$righeGateway, (New-Object System.Text.UTF8Encoding $false))
@@ -61,33 +63,43 @@ try {
 }
 Remove-Variable righeGateway
 
-# --- 3) pagamenti-stripe, dalla riga STRIPE_SECRET_KEY del .env ---------------
-# Si legge come fa Docker Compose: spazi e virgolette intorno al valore non
-# contano. Se la riga manca o e' vuota il Secret si crea lo stesso, con la
+# --- 3) pagamenti-stripe, dalle righe STRIPE_* del .env -----------------------
+# Si leggono come fa Docker Compose: spazi e virgolette intorno al valore non
+# contano. Se una riga manca o e' vuota il Secret si crea lo stesso, con la
 # chiave vuota: pagamenti parte e lo segnala nel log.
-$riga = Get-Content $envFile | Where-Object { $_ -match '^\s*STRIPE_SECRET_KEY\s*=' } | Select-Object -Last 1
-$chiave = ''
-if ($riga) {
-    $chiave = ($riga -split '=', 2)[1].Trim()
-    if ($chiave -match '^"(.*)"$' -or $chiave -match "^'(.*)'$") {
-        $chiave = $Matches[1]
-    } else {
-        $chiave = ($chiave -replace '\s+#.*$', '').Trim()   # commento in fondo alla riga
+function Read-RigaEnv([string]$nome) {
+    $riga = Get-Content $envFile | Where-Object { $_ -match "^\s*$nome\s*=" } | Select-Object -Last 1
+    if (-not $riga) { return $null }
+    $valore = ($riga -split '=', 2)[1].Trim()
+    if ($valore -match '^"(.*)"$' -or $valore -match "^'(.*)'$") {
+        return $Matches[1]
     }
+    return ($valore -replace '\s+#.*$', '').Trim()   # commento in fondo alla riga
 }
-kubectl create secret generic pagamenti-stripe --namespace $ns --from-literal=STRIPE_SECRET_KEY=$chiave --dry-run=client -o yaml |
+$segreta = Read-RigaEnv 'STRIPE_SECRET_KEY'
+$pubblicabile = Read-RigaEnv 'STRIPE_PUBLISHABLE_KEY'
+kubectl create secret generic pagamenti-stripe --namespace $ns `
+    --from-literal=STRIPE_SECRET_KEY=$([string]$segreta) `
+    --from-literal=STRIPE_PUBLISHABLE_KEY=$([string]$pubblicabile) --dry-run=client -o yaml |
     kubectl apply --server-side --field-manager crea-secret -f -
 if ($LASTEXITCODE -ne 0) { throw 'Creazione di pagamenti-stripe fallita' }
-if (-not $riga) {
+if ($null -eq $segreta) {
     Write-Warning 'Nel .env non c''e'' la riga STRIPE_SECRET_KEY: gli addebiti non passeranno (pagamenti.dlt)'
-} elseif ($chiave -eq '') {
+} elseif ($segreta -eq '') {
     Write-Warning 'STRIPE_SECRET_KEY nel .env e'' vuota: gli addebiti non passeranno (pagamenti.dlt)'
-} elseif ($chiave -notmatch '^(sk|rk)_test_') {
+} elseif ($segreta -notmatch '^(sk|rk)_test_') {
     Write-Warning 'STRIPE_SECRET_KEY non comincia con sk_test_: pagamenti usa solo chiavi di test (una sk_live_ ne blocca l''avvio)'
 } else {
-    Write-Host 'secret/pagamenti-stripe: chiave di test presente'
+    Write-Host 'secret/pagamenti-stripe: chiave segreta di test presente'
 }
-Remove-Variable chiave, riga
+if ([string]::IsNullOrEmpty($pubblicabile)) {
+    Write-Warning 'STRIPE_PUBLISHABLE_KEY manca nel .env: il modulo di pagamento non si mostra (si prenota, ma non si paga)'
+} elseif ($pubblicabile -notmatch '^pk_test_') {
+    Write-Warning 'STRIPE_PUBLISHABLE_KEY non comincia con pk_test_: pagamenti usa solo chiavi di test (una pk_live_ ne blocca l''avvio)'
+} else {
+    Write-Host 'secret/pagamenti-stripe: chiave pubblicabile di test presente'
+}
+Remove-Variable segreta, pubblicabile
 
 # --- 4) Un Secret per database, solo se non esiste ancora --------------------
 foreach ($servizio in @('edizioni', 'ricette', 'magazzino', 'produzione', 'pagamenti', 'notifiche')) {

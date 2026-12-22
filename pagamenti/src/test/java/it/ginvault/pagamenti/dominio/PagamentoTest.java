@@ -68,7 +68,35 @@ class PagamentoTest {
         // Nel database il metodo di GinVault, non l'id di Stripe
         assertThat(pagamento.metodo()).isEqualTo("CARTA_DI_PROVA");
         assertThat(pagamento.eventi()).containsExactly(new PagamentoRiuscito(pagamento.id(), PRENOTAZIONE, EDIZIONE,
-                "github:1234567", 9000, "eur", "pi_giulia", ADESSO));
+                "github:1234567", 9000, "eur", "pi_giulia", null, ADESSO));
+    }
+
+    @Test
+    void unaCartaInseritaNelModuloRicordaLaCartaPerLaRicevutaMaNonIlToken() {
+        RichiestaDiPagamento richiesta = new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1234567", 9000,
+                "eur", MetodoDiPagamento.CARTA_INSERITA, "GinVault: 2 bottiglie", "ctoken_1QxGiulia");
+
+        Pagamento pagamento = Pagamento.registra(richiesta, new EsitoAddebito.Riuscito("pi_giulia", "Visa •••• 4242"),
+                ADESSO);
+
+        assertThat(pagamento.metodo()).isEqualTo("CARTA_INSERITA");
+        assertThat(pagamento.esito()).isEqualTo(new EsitoAddebito.Riuscito("pi_giulia", "Visa •••• 4242"));
+        assertThat(pagamento.eventi()).containsExactly(new PagamentoRiuscito(pagamento.id(), PRENOTAZIONE, EDIZIONE,
+                "github:1234567", 9000, "eur", "pi_giulia", "Visa •••• 4242", ADESSO));
+        // Nei log il token non compare
+        assertThat(richiesta.toString()).doesNotContain("ctoken").contains("con token");
+    }
+
+    @Test
+    void ilTokenDiConfermaCeSoloConLaCartaInseritaEHaUnaFormaSicura() {
+        assertThatThrownBy(() -> new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1", 9000, "eur",
+                MetodoDiPagamento.CARTA_INSERITA, null, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1", 9000, "eur",
+                MetodoDiPagamento.CARTA_INSERITA, null, "ctoken_1/../v1/refunds"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new RichiestaDiPagamento(PRENOTAZIONE, EDIZIONE, "github:1", 9000, "eur",
+                MetodoDiPagamento.CARTA_DI_PROVA, null, "ctoken_1QxGiulia"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

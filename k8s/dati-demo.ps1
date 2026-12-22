@@ -299,6 +299,6 @@ $fino = Invoke-Psql edizioni "select to_char(prelazione_fino_al at time zone 'Eu
 Write-Host ''
 Write-Host 'Pronto. Le tre storie partono da qui:' -ForegroundColor Green
 Write-Host '  - Marco (docs/demo-storia-marco.md): da zero, crea la sua formulazione.'
-Write-Host "  - Elena (docs/demo-storia-elena.md): dal passo 3, sull'edizione d'autunno."
+Write-Host "  - Elena (docs/demo-storia-elena.md): dal passo 3, sull'edizione d'autunno (o su quella d'estate, dopo che Giulia ha pagato)."
 Write-Host "  - Giulia (docs/demo-storia-giulia.md): dal passo 4, sull'edizione d'estate: prelazione fino al $fino."
 Write-Host "Backup e fotografia: $cartella"
