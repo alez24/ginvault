@@ -69,8 +69,9 @@ public final class Richieste {
      * POST /edizioni/{id}/prenotazioni, ad esempio {"bottiglie": 2}. Il canale
      * non si sceglie: SOCI in prelazione, ONLINE dopo (lo decide l'edizione).
      * Il massimo per persona è una regola di vendita: oltre -> 409, non 400.
-     * Online serve anche {"maggiorenne": true}: chi compra conferma di avere
-     * almeno 18 anni, altrimenti 409 MAGGIORE_ETA_NON_CONFERMATA.
+     * Serve sempre anche {"maggiorenne": true}, in prelazione come online: chi
+     * compra conferma di avere almeno 18 anni, altrimenti 409
+     * MAGGIORE_ETA_NON_CONFERMATA.
      */
     public record NuovaPrenotazione(
             @NotNull(message = "il numero di bottiglie è obbligatorio")

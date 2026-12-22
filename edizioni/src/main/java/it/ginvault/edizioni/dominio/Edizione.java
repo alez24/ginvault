@@ -379,7 +379,9 @@ public class Edizione {
      * chi chiama legge l'edizione con il blocco (EdizioneRepository.findPerModifica).
      *
      * @param sueAltre le prenotazioni che la persona ha già per questa edizione
-     * @throws PrenotazioneNonPossibile in prelazione e non socio, o oltre il limite per persona (-> 409)
+     * @param maggioreEtaConfermata chi compra ha confermato di avere almeno 18 anni: serve sempre
+     * @throws PrenotazioneNonPossibile in prelazione e non socio, senza la conferma della maggiore età,
+     *                                  o oltre il limite per persona (-> 409)
      * @throws QuotaEsaurita            nella quota non ci sono abbastanza bottiglie libere (-> 409)
      * @throws EdizioneNonValida        meno di una bottiglia (-> 422)
      */
@@ -395,11 +397,11 @@ public class Edizione {
                             + " solo i soci del club. Dopo si apre la vendita online.");
         }
         Canale canale = prelazione ? Canale.SOCI : Canale.ONLINE;
-        // L'acquisto online richiede la conferma della maggiore età; in prelazione
-        // compra solo chi è socio, e il club i soci li conosce
-        if (canale == Canale.ONLINE && !maggioreEtaConfermata) {
+        // Ogni acquisto richiede la conferma della maggiore età: online e anche in
+        // prelazione, perché il gin non si vende ai minori nemmeno tra i soci
+        if (!maggioreEtaConfermata) {
             throw new PrenotazioneNonPossibile(PrenotazioneNonPossibile.Motivo.MAGGIORE_ETA_NON_CONFERMATA,
-                    "Per comprare online devi confermare di avere almeno 18 anni.");
+                    "Per prenotare devi confermare di avere almeno 18 anni.");
         }
         int massimo = prelazione ? regole.bottigliePerSocio() : regole.bottigliePerCliente();
         int giàPrenotate = sueAltre.stream()
@@ -414,16 +416,8 @@ public class Edizione {
         BigDecimal prezzo = prelazione ? regole.prezzoSoci() : regole.prezzoOnline();
         Prenotazione prenotazione = Prenotazione.nuova(id, acquirente.id(), canale, bottiglie, prezzo, adesso,
                 adesso.plus(regole.tempoPerPagare()));
-        if (maggioreEtaConfermata) {
-            prenotazione.registraMaggioreEta(adesso);
-        }
+        prenotazione.registraMaggioreEta(adesso);
         return prenotazione;
-    }
-
-    /** Senza la conferma della maggiore età: basta in prelazione, non online. */
-    public Prenotazione prenota(Acquirente acquirente, int bottiglie, List<Prenotazione> sueAltre,
-                                RegoleDiVendita regole, Instant adesso) {
-        return prenota(acquirente, bottiglie, sueAltre, regole, adesso, false);
     }
 
     /**

@@ -132,10 +132,10 @@ class PrenotazioniControllerTest {
     }
 
     @Test
-    void senzaLaConfermaDellaMaggioreEtaOnlineRisponde409ConIlMotivo() throws Exception {
+    void senzaLaConfermaDellaMaggioreEtaRisponde409ConIlMotivo() throws Exception {
         when(servizio.prenota(eq(EDIZIONE), any(), anyInt(), anyBoolean()))
                 .thenThrow(new PrenotazioneNonPossibile(PrenotazioneNonPossibile.Motivo.MAGGIORE_ETA_NON_CONFERMATA,
-                        "Per comprare online devi confermare di avere almeno 18 anni."));
+                        "Per prenotare devi confermare di avere almeno 18 anni."));
 
         mvc.perform(come("google:2002", "CLIENTE", post("/edizioni/{id}/prenotazioni", EDIZIONE)
                         .contentType(MediaType.APPLICATION_JSON).content(DUE_BOTTIGLIE)))

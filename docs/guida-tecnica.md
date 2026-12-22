@@ -615,7 +615,7 @@ Endpoint di Edizioni (dal gateway: `/api/edizioni/...`):
 | Endpoint | Ruolo | Cosa fa |
 |---|---|---|
 | `GET /regole-di-vendita` | tutti | prezzi (45 € in prelazione, 52 € online), bottiglie per persona (2 e 6), 15 minuti per pagare, le carte di prova |
-| `POST /edizioni/{id}/prenotazioni` | SOCIO, CLIENTE | `{"bottiglie": 2}`, online `{"bottiglie": 2, "maggiorenne": true}`: 201, da pagare entro 15 minuti; 409 con `motivo` (`PRELAZIONE_DEI_SOCI`, `LIMITE_PER_PERSONA`, `QUOTA_ESAURITA`, `MAGGIORE_ETA_NON_CONFERMATA`). In prelazione la conferma dell'età non serve: compra solo chi è socio |
+| `POST /edizioni/{id}/prenotazioni` | SOCIO, CLIENTE | `{"bottiglie": 2, "maggiorenne": true}`: 201, da pagare entro 15 minuti; 409 con `motivo` (`PRELAZIONE_DEI_SOCI`, `LIMITE_PER_PERSONA`, `QUOTA_ESAURITA`, `MAGGIORE_ETA_NON_CONFERMATA`). La conferma dell'età serve per ogni acquisto, anche in prelazione |
 | `GET /prenotazioni`, `GET /prenotazioni/{id}` | SOCIO, CLIENTE | solo le proprie (404 per quelle degli altri), con pagamento, numeri di bottiglia, annullamento e rimborso |
 | `POST /prenotazioni/{id}/pagamento` | SOCIO, CLIENTE | `{"metodo": "CARTA_DI_PROVA"}` o `CARTA_DI_PROVA_RIFIUTATA`: 202; 400 per una carta fuori dal menu; 409 `PAGAMENTO_GIA_RICHIESTO`, `PRENOTAZIONE_SCADUTA`, `PRENOTAZIONE_CHIUSA` |
 | `POST /edizioni/{id}/vendita` | DISTILLATORE | chiude la prelazione prima dei 7 giorni |

@@ -82,7 +82,7 @@ export const soci = {
   /** Le mie prenotazioni, dalla più recente. */
   prenotazioni: () => api<Prenotazione[]>('GET', `${BASE}/prenotazioni`),
   prenotazione: (prenotazioneId: string) => api<Prenotazione>('GET', `${BASE}/prenotazioni/${id(prenotazioneId)}`),
-  /** Online serve maggiorenne: true (chi compra conferma di avere almeno 18 anni); in prelazione no. */
+  /** Serve sempre maggiorenne: true (chi compra conferma di avere almeno 18 anni), in prelazione come online. */
   prenota: (edizioneId: string, bottiglie: number, maggiorenne = false) =>
     api<Prenotazione>('POST', `${BASE}/edizioni/${id(edizioneId)}/prenotazioni`, { bottiglie, maggiorenne }),
   /** 202: il pagamento è partito, l'esito si legge rileggendo la prenotazione. */

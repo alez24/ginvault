@@ -98,7 +98,10 @@ public class Prenotazione {
     @Column(name = "stato", nullable = false, length = 25)
     private StatoPrenotazione stato;
 
-    /** Online: quando chi compra ha confermato di avere almeno 18 anni (POST con "maggiorenne": true). */
+    /**
+     * Quando chi compra ha confermato di avere almeno 18 anni (POST con "maggiorenne": true).
+     * Serve per ogni prenotazione; è vuoto solo in quelle nate prima di questa regola.
+     */
     @Column(name = "maggiore_eta_confermata_il")
     private Instant maggioreEtaConfermataIl;
 
@@ -190,7 +193,7 @@ public class Prenotazione {
         this.maggioreEtaConfermataIl = adesso;
     }
 
-    /** Quando chi ha prenotato ha confermato la maggiore età; null in prelazione, dove non serve. */
+    /** Quando chi ha prenotato ha confermato la maggiore età; null solo nelle prenotazioni di prima della regola. */
     public Instant maggioreEtaConfermataIl() {
         return maggioreEtaConfermataIl;
     }

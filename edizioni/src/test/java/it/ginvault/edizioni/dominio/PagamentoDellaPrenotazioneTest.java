@@ -37,7 +37,7 @@ class PagamentoDellaPrenotazioneTest {
     @Test
     void giuliaChiedeDiPagareConLaCartaDiProva() {
         Edizione estate = estate();
-        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl());
+        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true);
         Instant dopoDueMinuti = sua.prenotataIl().plus(Duration.ofMinutes(2));
 
         sua.richiediPagamento(VISA, "GinVault: 2 bottiglie", dopoDueMinuti);
@@ -52,7 +52,7 @@ class PagamentoDellaPrenotazioneTest {
     @Test
     void ilPagamentoSiChiedeUnaVoltaSolaEPrimaCheIlTempoFinisca() {
         Edizione estate = estate();
-        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl());
+        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true);
         sua.richiediPagamento(VISA, null, sua.prenotataIl());
         sua.eventiPubblicati();
 
@@ -61,7 +61,7 @@ class PagamentoDellaPrenotazioneTest {
                         .isEqualTo(PagamentoNonPossibile.Motivo.PAGAMENTO_GIA_RICHIESTO));
 
         Prenotazione scaduta = estate.prenota(new Acquirente("github:1002", true), 1, List.of(), REGOLE,
-                estate.creataIl());
+                estate.creataIl(), true);
         assertThatThrownBy(() -> scaduta.richiediPagamento(VISA, null, scaduta.scadeIl()))
                 .isInstanceOfSatisfying(PagamentoNonPossibile.class, rifiuto -> {
                     assertThat(rifiuto.motivo()).isEqualTo(PagamentoNonPossibile.Motivo.PRENOTAZIONE_SCADUTA);
@@ -75,10 +75,10 @@ class PagamentoDellaPrenotazioneTest {
     @Test
     void unaPrenotazioneConfermataOAnnullataNonSiPagaPiu() {
         Edizione estate = estate();
-        Prenotazione confermata = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl());
+        Prenotazione confermata = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true);
         estate.pagamentoRiuscito(confermata, UUID.randomUUID(), "pi_1", confermata.prenotataIl());
         Prenotazione annullata = estate.prenota(new Acquirente("github:1002", true), 2, List.of(), REGOLE,
-                estate.creataIl());
+                estate.creataIl(), true);
         estate.pagamentoFallito(annullata, RIFIUTATA, annullata.prenotataIl());
 
         for (Prenotazione chiusa : List.of(confermata, annullata)) {
@@ -96,11 +96,11 @@ class PagamentoDellaPrenotazioneTest {
         // 55 soci con 2 bottiglie e uno con 1: 111 bottiglie confermate prima di Giulia
         for (int socio = 1; socio <= 56; socio++) {
             Prenotazione altra = estate.prenota(new Acquirente("github:" + socio, true), socio <= 55 ? 2 : 1,
-                    List.of(), REGOLE, estate.creataIl());
+                    List.of(), REGOLE, estate.creataIl(), true);
             estate.pagamentoRiuscito(altra, UUID.randomUUID(), "pi_" + socio, altra.prenotataIl());
         }
         assertThat(estate.bottiglieNumerate()).isEqualTo(111);
-        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl());
+        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true);
         UUID pagamento = UUID.randomUUID();
         Instant adesso = sua.prenotataIl().plusSeconds(150);
 
@@ -186,7 +186,7 @@ class PagamentoDellaPrenotazioneTest {
                 Canale.SOCI, 2, CausaAnnullamento.PAGAMENTO_RIFIUTATO, RIFIUTATA, adesso));
 
         // L'annullata non conta più nel limite per persona: Giulia prenota di nuovo le sue 2 bottiglie
-        Prenotazione diNuovo = estate.prenota(GIULIA, 2, List.of(sua), REGOLE, adesso);
+        Prenotazione diNuovo = estate.prenota(GIULIA, 2, List.of(sua), REGOLE, adesso, true);
         assertThat(diNuovo.bottiglie()).isEqualTo(2);
 
         sua.eventiPubblicati();
@@ -301,6 +301,6 @@ class PagamentoDellaPrenotazioneTest {
     }
 
     private static Prenotazione prenotaPer(Edizione edizione, String socio, int bottiglie) {
-        return edizione.prenota(new Acquirente(socio, true), bottiglie, List.of(), REGOLE, edizione.creataIl());
+        return edizione.prenota(new Acquirente(socio, true), bottiglie, List.of(), REGOLE, edizione.creataIl(), true);
     }
 }

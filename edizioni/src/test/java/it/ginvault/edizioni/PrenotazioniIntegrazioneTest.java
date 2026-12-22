@@ -205,8 +205,18 @@ class PrenotazioniIntegrazioneTest {
     }
 
     @Test
-    void onlineSenzaLaConfermaDellaMaggioreEtaIlBackendRifiutaENonToglieBottiglie() throws Exception {
+    void senzaLaConfermaDellaMaggioreEtaIlBackendRifiutaENonToglieBottiglie() throws Exception {
         UUID estate = edizione(300, 150, 150);
+        String giulia = persona("github");
+
+        // In prelazione, da socia: la conferma serve anche qui
+        mvc.perform(come(giulia, "SOCIO", post("/edizioni/{id}/prenotazioni", estate)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"bottiglie\": 2}")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.motivo").value("MAGGIORE_ETA_NON_CONFERMATA"));
+        assertThat(prenotate(estate, Canale.SOCI)).isZero();
+
+        // Online, da cliente
         apriLaVendita(estate);
         String luca = persona("google");
 
@@ -265,7 +275,7 @@ class PrenotazioniIntegrazioneTest {
         Acquirente giulia = new Acquirente(persona("github"), true);
         List<Callable<String>> richieste = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
-            richieste.add(() -> esito(() -> prenotazioni.prenota(edizione, giulia, 1, false)));
+            richieste.add(() -> esito(() -> prenotazioni.prenota(edizione, giulia, 1, true)));
         }
 
         List<String> esiti = tuttiInsieme(richieste);

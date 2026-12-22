@@ -155,7 +155,8 @@ provata da `SagaPagamentoTest` di edizioni.
 **Area soci**: in «Da prenotare» c'è l'edizione, «In prelazione fino al …».
 Aprila.
 
-1. **Prenota le tue bottiglie**: 2 bottiglie, 90,00 € → **Prenota 2 bottiglie**.
+1. **Prenota le tue bottiglie**: 2 bottiglie, 90,00 €, spunta «Confermo di
+   avere almeno 18 anni» → **Prenota 2 bottiglie**.
    La nota dice che ci sono 15 minuti per pagare.
 2. **Paga la prenotazione**: «2 bottiglie a 45,00 €: 90,00 €. Da pagare entro
    le HH:MM, tra 14 minuti». Scegli **Carta rifiutata** → **Paga 90,00 €**.
@@ -290,7 +291,7 @@ scadenza, Edizioni chiede il rimborso a Pagamenti (lo provano
 | Edizione appena annunciata | in prelazione per 7 giorni; regole: 2 bottiglie per socio a 45 €, 15 minuti per pagare |
 | Prenotazione di 2 bottiglie in prelazione | 201, da pagare, quota SOCI, 90,00 € |
 | Una terza bottiglia | il modulo non la offre; l'API risponde 409 `LIMITE_PER_PERSONA` |
-| Prenotazione online (dopo la prelazione) | il modulo chiede «Confermo di avere almeno 18 anni» e senza la spunta non parte; l'API senza `"maggiorenne": true` risponde 409 `MAGGIORE_ETA_NON_CONFERMATA` |
+| Prenotazione senza la conferma della maggiore età | in prelazione come online, il modulo chiede «Confermo di avere almeno 18 anni» e senza la spunta non parte; l'API senza `"maggiorenne": true` risponde 409 `MAGGIORE_ETA_NON_CONFERMATA` |
 | Pagamento con una carta fuori dal menu | 400, con `metodiAccettati` |
 | Pagamento con la carta rifiutata | 202, poi annullata (`PAGAMENTO_RIFIUTATO`), bottiglie libere, avviso |
 | Pagamento con la Visa di prova | 202, poi confermata con 112 e 113 (dopo le 111 dell'antefatto), avviso |

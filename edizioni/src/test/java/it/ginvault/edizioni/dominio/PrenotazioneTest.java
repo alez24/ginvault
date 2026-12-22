@@ -93,7 +93,7 @@ class PrenotazioneTest {
         Edizione estate = estate(quote(300, 150, 150));
         Instant adesso = estate.creataIl().plus(Duration.ofDays(1));
 
-        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, adesso);
+        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, adesso, true);
 
         assertThat(sua.edizioneId()).isEqualTo(estate.id());
         assertThat(sua.acquirente()).isEqualTo("github:1001");
@@ -112,7 +112,7 @@ class PrenotazioneTest {
     void inPrelazioneChiNonESocioNonPrenotaENienteCambia() {
         Edizione estate = estate(quote(300, 150, 150));
 
-        assertThatThrownBy(() -> estate.prenota(LUCA, 1, List.of(), REGOLE, estate.creataIl()))
+        assertThatThrownBy(() -> estate.prenota(LUCA, 1, List.of(), REGOLE, estate.creataIl(), true))
                 .isInstanceOfSatisfying(PrenotazioneNonPossibile.class, rifiuto -> {
                     assertThat(rifiuto.motivo()).isEqualTo(PrenotazioneNonPossibile.Motivo.PRELAZIONE_DEI_SOCI);
                     assertThat(rifiuto.getMessage()).contains("in prelazione", "solo i soci", "vendita online");
@@ -125,7 +125,7 @@ class PrenotazioneTest {
         Edizione estate = estate(quote(300, 150, 150));
         Instant adesso = estate.creataIl();
 
-        assertThatThrownBy(() -> estate.prenota(GIULIA, 3, List.of(), REGOLE, adesso))
+        assertThatThrownBy(() -> estate.prenota(GIULIA, 3, List.of(), REGOLE, adesso, true))
                 .isInstanceOfSatisfying(PrenotazioneNonPossibile.class, rifiuto -> {
                     assertThat(rifiuto.motivo()).isEqualTo(PrenotazioneNonPossibile.Motivo.LIMITE_PER_PERSONA);
                     assertThat(rifiuto.getMessage())
@@ -134,12 +134,12 @@ class PrenotazioneTest {
                 });
 
         List<Prenotazione> sue = new ArrayList<>();
-        sue.add(estate.prenota(GIULIA, 1, sue, REGOLE, adesso));
-        assertThatThrownBy(() -> estate.prenota(GIULIA, 2, sue, REGOLE, adesso))
+        sue.add(estate.prenota(GIULIA, 1, sue, REGOLE, adesso, true));
+        assertThatThrownBy(() -> estate.prenota(GIULIA, 2, sue, REGOLE, adesso, true))
                 .hasMessage("Hai già 1 bottiglia di questa edizione e in prelazione ogni socio prenota al massimo"
                         + " 2 bottiglie di un'edizione: puoi aggiungerne ancora 1.");
-        sue.add(estate.prenota(GIULIA, 1, sue, REGOLE, adesso));
-        assertThatThrownBy(() -> estate.prenota(GIULIA, 1, sue, REGOLE, adesso))
+        sue.add(estate.prenota(GIULIA, 1, sue, REGOLE, adesso, true));
+        assertThatThrownBy(() -> estate.prenota(GIULIA, 1, sue, REGOLE, adesso, true))
                 .hasMessageEndingWith(": non puoi aggiungerne altre.");
 
         assertThat(estate.quote().get(Canale.SOCI).prenotate()).isEqualTo(2);
@@ -149,9 +149,9 @@ class PrenotazioneTest {
     void leBottiglieDiUnAltraEdizioneNonContanoNelLimite() {
         Edizione estate = estate(quote(300, 150, 150));
         Edizione autunno = estate(quote(300, 150, 150));
-        Prenotazione inAutunno = autunno.prenota(GIULIA, 2, List.of(), REGOLE, autunno.creataIl());
+        Prenotazione inAutunno = autunno.prenota(GIULIA, 2, List.of(), REGOLE, autunno.creataIl(), true);
 
-        Prenotazione inEstate = estate.prenota(GIULIA, 2, List.of(inAutunno), REGOLE, estate.creataIl());
+        Prenotazione inEstate = estate.prenota(GIULIA, 2, List.of(inAutunno), REGOLE, estate.creataIl(), true);
 
         assertThat(inEstate.bottiglie()).isEqualTo(2);
     }
@@ -160,7 +160,7 @@ class PrenotazioneTest {
     void quandoLaQuotaDeiSociEFinitaSiRisponde409ConLeBottiglieLibere() {
         Edizione estate = estate(quote(1, 299, 300));
 
-        assertThatThrownBy(() -> estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl()))
+        assertThatThrownBy(() -> estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true))
                 .isInstanceOf(QuotaEsaurita.class)
                 .hasMessage("Nel canale SOCI resta 1 bottiglia libera: non se ne possono prenotare 2");
         assertThat(estate.quote().get(Canale.SOCI).prenotate()).isZero();
@@ -199,20 +199,24 @@ class PrenotazioneTest {
     }
 
     @Test
-    void inPrelazioneLaConfermaDellaMaggioreEtaNonServe() {
+    void ancheInPrelazioneSenzaLaConfermaDellaMaggioreEtaNonSiPrenota() {
         Edizione estate = estate(quote(300, 150, 150));
         Instant adesso = estate.creataIl().plusSeconds(60);
 
-        Prenotazione diGiulia = estate.prenota(GIULIA, 2, List.of(), REGOLE, adesso, false);
+        assertThatThrownBy(() -> estate.prenota(GIULIA, 2, List.of(), REGOLE, adesso, false))
+                .isInstanceOfSatisfying(PrenotazioneNonPossibile.class, rifiuto -> assertThat(rifiuto.motivo())
+                        .isEqualTo(PrenotazioneNonPossibile.Motivo.MAGGIORE_ETA_NON_CONFERMATA));
+        assertThat(estate.quote().get(Canale.SOCI)).isEqualTo(new Quota(300, 0));   // nessuna bottiglia tolta
 
+        Prenotazione diGiulia = estate.prenota(GIULIA, 2, List.of(), REGOLE, adesso, true);
         assertThat(diGiulia.canale()).isEqualTo(Canale.SOCI);
-        assertThat(diGiulia.maggioreEtaConfermataIl()).isNull();
+        assertThat(diGiulia.maggioreEtaConfermataIl()).isEqualTo(adesso);
     }
 
     @Test
     void onlineOgniPersonaPrenotaAlMassimo6BottiglieELePrenotazioniDeiSociNonContano() {
         Edizione estate = estate(quote(300, 150, 150));
-        Prenotazione inPrelazione = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl());
+        Prenotazione inPrelazione = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true);
         Instant dopo = estate.prelazioneFinoAl();
 
         // Le 2 bottiglie della prelazione sono di un altro canale: online ne restano 6
@@ -228,7 +232,7 @@ class PrenotazioneTest {
     void nonSiPrenotaMenoDiUnaBottiglia() {
         Edizione estate = estate(quote(300, 150, 150));
 
-        assertThatThrownBy(() -> estate.prenota(GIULIA, 0, List.of(), REGOLE, estate.creataIl()))
+        assertThatThrownBy(() -> estate.prenota(GIULIA, 0, List.of(), REGOLE, estate.creataIl(), true))
                 .isInstanceOf(EdizioneNonValida.class)
                 .hasMessage("Si prenota almeno una bottiglia");
     }

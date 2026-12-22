@@ -396,8 +396,7 @@ function ModuloPrenotazione({
   onPrenotata: (prenotazione: Prenotazione) => void;
 }) {
   const [quante, setQuante] = useState(puoi.ancora);
-  /** Online chi compra conferma di avere almeno 18 anni: lo controlla anche Edizioni. */
-  const online = edizione.stato !== 'IN_PRELAZIONE';
+  /** Chi compra conferma di avere almeno 18 anni, in prelazione come online: lo controlla anche Edizioni. */
   const [maggiorenne, setMaggiorenne] = useState(false);
   const [inCorso, setInCorso] = useState(false);
   const [errore, setErrore] = useState<ErroreApi | null>(null);
@@ -408,7 +407,7 @@ function ModuloPrenotazione({
     evento.preventDefault();
     setInCorso(true);
     setErrore(null);
-    soci.prenota(edizione.id, scelta, online && maggiorenne).then(onPrenotata, (e: unknown) => {
+    soci.prenota(edizione.id, scelta, maggiorenne).then(onPrenotata, (e: unknown) => {
       setErrore(e instanceof ErroreApi ? e : new ErroreApi(0, 'Errore imprevisto', String(e)));
       setInCorso(false);
     });
@@ -441,25 +440,23 @@ function ModuloPrenotazione({
         Dopo hai {numero(regole.minutiPerPagare)} minuti per pagare: intanto le bottiglie sono tenute per te. Il numero di
         ogni bottiglia arriva con il pagamento.
       </p>
-      {online && (
-        <label className="conferma-eta">
-          <input
-            type="checkbox"
-            checked={maggiorenne}
-            onChange={(evento) => setMaggiorenne(evento.target.checked)}
-            aria-describedby="conferma-eta-nota"
-          />
-          <span>
-            Confermo di avere almeno 18 anni.
-            <span className="conferma-eta__nota" id="conferma-eta-nota">
-              Il gin non si vende ai minori: senza questa conferma la prenotazione online non parte.
-            </span>
+      <label className="conferma-eta">
+        <input
+          type="checkbox"
+          checked={maggiorenne}
+          onChange={(evento) => setMaggiorenne(evento.target.checked)}
+          aria-describedby="conferma-eta-nota"
+        />
+        <span>
+          Confermo di avere almeno 18 anni.
+          <span className="conferma-eta__nota" id="conferma-eta-nota">
+            Il gin non si vende ai minori: senza questa conferma la prenotazione non parte.
           </span>
-        </label>
-      )}
+        </span>
+      </label>
       {errore && <ErroreOperazione errore={errore} onChiudi={() => setErrore(null)} />}
       <div className="modulo__azioni">
-        <button type="submit" className="pulsante" disabled={inCorso || (online && !maggiorenne)}>
+        <button type="submit" className="pulsante" disabled={inCorso || !maggiorenne}>
           {inCorso ? 'Prenoto…' : `Prenota ${bottiglie(scelta)}`}
         </button>
       </div>
