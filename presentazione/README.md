@@ -36,3 +36,18 @@ Le foto e i loro autori sono nell'ultima slide.
   i file sorgente da cui è ricavato.
 - `per-slide/` contiene le versioni accorciate per le slide.
 - `rendi.sh` (serve Node) li disegna in PNG su fondo bianco in `diagrammi/png/`.
+
+## Crediti delle immagini
+
+Le foto vengono da Wikimedia Commons; le licenze CC BY e CC BY-SA chiedono di citare gli autori. Nella presentazione i crediti sono nell'ultima slide, nascosta.
+
+| Foto | Autore | Licenza |
+|---|---|---|
+| Burning Monviso - East face | Carmine Bonanni | CC BY-SA 4.0 |
+| Juniperus communis (common juniper), fruit (SaatPilot) | Steffen Bauer SaatPilot | CC BY 4.0 |
+| Herb collection | Midnightblueowl at English Wikipedia | CC0 |
+| RAER's Unique Copper Stills at Jackton Distillery, East Kilbride. | WhiskyLass | CC BY-SA 4.0 |
+| Chianale (Pontechianale) | Gabygaiffe | CC BY 3.0 |
+| Burning Monviso - West face | Carmine Bonanni | CC BY-SA 4.0 |
+
+I ritratti di Marco, Elena e Giulia e il campo di lavanda vengono dalla Project Review 1. Logo, bottiglia, montagne, disegni botanici e bottiglie delle quote vengono dal front-end di GinVault.
