@@ -28,6 +28,7 @@ import it.ginvault.edizioni.dominio.CatalogoRicetteNonDisponibile;
 import it.ginvault.edizioni.dominio.FormulazioneGiaUsata;
 import it.ginvault.edizioni.dominio.FormulazioneNonUtilizzabile;
 import it.ginvault.edizioni.dominio.RiferimentoFormulazione;
+import it.ginvault.edizioni.dominio.Stagione;
 import it.ginvault.edizioni.dominio.StatoEdizione;
 import it.ginvault.edizioni.dominio.TiraturaNonRiducibile;
 import it.ginvault.edizioni.sicurezza.GatewayDiProva;
@@ -64,6 +65,7 @@ class EdizioniControllerTest {
     private static final String NUOVA_EDIZIONE = """
             {"formulazione": {"id": "7f1d2c3e-0000-4000-8000-000000000001", "versione": 2},
              "botanicaDisponibileKg": 12, "origineBotanica": "Alta Val Varaita (Alpi Cozie)",
+             "stagione": "ESTATE",
              "quote": {"SOCI": 300, "BAR": 150, "ONLINE": 150}}
             """;
 
@@ -105,15 +107,28 @@ class EdizioniControllerTest {
 
     @Test
     void creazioneComeDistillatoreRisponde201ConLocation() throws Exception {
-        when(servizio.crea(eq(FORMULAZIONE), eq(2), any(), eq("Alta Val Varaita (Alpi Cozie)"), anyMap()))
-                .thenReturn(vista());
+        when(servizio.crea(eq(FORMULAZIONE), eq(2), any(), eq("Alta Val Varaita (Alpi Cozie)"), eq(Stagione.ESTATE),
+                anyMap())).thenReturn(vista());
 
         mvc.perform(come("DISTILLATORE", post("/edizioni").contentType(MediaType.APPLICATION_JSON).content(NUOVA_EDIZIONE)))
                 .andExpect(status().isCreated())
                 .andExpect(header().string(HttpHeaders.LOCATION, "http://localhost/edizioni/" + EDIZIONE))
                 .andExpect(jsonPath("$.formulazione.id").value(FORMULAZIONE.toString()))
                 .andExpect(jsonPath("$.formulazione.versione").value(2))
-                .andExpect(jsonPath("$.quote.SOCI").value(300));
+                .andExpect(jsonPath("$.quote.SOCI").value(300))
+                .andExpect(jsonPath("$.stagione").value("ESTATE"));
+    }
+
+    @Test
+    void creazioneSenzaStagioneOConUnaStagioneCheNonCeRisponde400() throws Exception {
+        mvc.perform(come("DISTILLATORE", post("/edizioni").contentType(MediaType.APPLICATION_JSON)
+                        .content(NUOVA_EDIZIONE.replace("\"stagione\": \"ESTATE\",", ""))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campi[0].campo").value("stagione"));
+        mvc.perform(come("DISTILLATORE", post("/edizioni").contentType(MediaType.APPLICATION_JSON)
+                        .content(NUOVA_EDIZIONE.replace("ESTATE", "MONSONE"))))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(servizio);
     }
 
     @Test
@@ -270,7 +285,7 @@ class EdizioniControllerTest {
 
     @Test
     void formulazioneNonUtilizzabileRisponde422() throws Exception {
-        when(servizio.crea(any(), anyInt(), any(), any(), anyMap()))
+        when(servizio.crea(any(), anyInt(), any(), any(), any(), anyMap()))
                 .thenThrow(new FormulazioneNonUtilizzabile("La formulazione X non è ancora stata scelta dal panel"));
 
         mvc.perform(come("DISTILLATORE", post("/edizioni").contentType(MediaType.APPLICATION_JSON).content(NUOVA_EDIZIONE)))
@@ -281,7 +296,7 @@ class EdizioniControllerTest {
 
     @Test
     void formulazioneGiaUsataRisponde409() throws Exception {
-        when(servizio.crea(any(), anyInt(), any(), any(), anyMap()))
+        when(servizio.crea(any(), anyInt(), any(), any(), any(), anyMap()))
                 .thenThrow(new FormulazioneGiaUsata("una formulazione usata non si riusa mai"));
 
         mvc.perform(come("DISTILLATORE", post("/edizioni").contentType(MediaType.APPLICATION_JSON).content(NUOVA_EDIZIONE)))
@@ -291,7 +306,7 @@ class EdizioniControllerTest {
 
     @Test
     void ricetteNonDisponibileRisponde503ConMessaggioChiaroESenzaStackTrace() throws Exception {
-        when(servizio.crea(any(), anyInt(), any(), any(), anyMap()))
+        when(servizio.crea(any(), anyInt(), any(), any(), any(), anyMap()))
                 .thenThrow(new CatalogoRicetteNonDisponibile("Ricette non risponde (spento, irraggiungibile o più lento di 2 secondi)"));
 
         mvc.perform(come("DISTILLATORE", post("/edizioni").contentType(MediaType.APPLICATION_JSON).content(NUOVA_EDIZIONE)))
@@ -328,7 +343,7 @@ class EdizioniControllerTest {
 
     private static EdizioneVista vista(String kg, int tiratura, int online, StatoEdizione stato) {
         Instant creata = Instant.now();
-        return new EdizioneVista(EDIZIONE, new RiferimentoFormulazione(FORMULAZIONE, 2), "lavanda",
+        return new EdizioneVista(EDIZIONE, new RiferimentoFormulazione(FORMULAZIONE, 2), "lavanda", Stagione.ESTATE,
                 new BigDecimal("20.00"), new BigDecimal(kg), "Alta Val Varaita (Alpi Cozie)", tiratura,
                 Map.of(Canale.SOCI, 300, Canale.BAR, 150, Canale.ONLINE, online),
                 Map.of(Canale.SOCI, 0, Canale.BAR, 0, Canale.ONLINE, 0), creata,

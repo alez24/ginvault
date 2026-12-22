@@ -1,6 +1,7 @@
 package it.ginvault.edizioni.api;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -19,17 +20,18 @@ import java.util.List;
 import java.util.UUID;
 
 import it.ginvault.edizioni.applicazione.EdizioneNonTrovata;
-import it.ginvault.edizioni.applicazione.MetodoNonAccettato;
 import it.ginvault.edizioni.applicazione.PrenotazioneNonTrovata;
 import it.ginvault.edizioni.applicazione.PrenotazioneVista;
 import it.ginvault.edizioni.applicazione.RegoleDiVenditaVista;
 import it.ginvault.edizioni.applicazione.ServizioPrenotazioni;
 import it.ginvault.edizioni.dominio.Acquirente;
+import it.ginvault.edizioni.dominio.AnnullamentoNonPossibile;
 import it.ginvault.edizioni.dominio.Canale;
 import it.ginvault.edizioni.dominio.PagamentoNonPossibile;
 import it.ginvault.edizioni.dominio.PrenotazioneNonPossibile;
 import it.ginvault.edizioni.dominio.QuotaEsaurita;
 import it.ginvault.edizioni.dominio.Ritiro;
+import it.ginvault.edizioni.dominio.Stagione;
 import it.ginvault.edizioni.dominio.StatoPrenotazione;
 import it.ginvault.edizioni.sicurezza.GatewayDiProva;
 import it.ginvault.edizioni.sicurezza.SecurityConfig;
@@ -62,8 +64,9 @@ class PrenotazioniControllerTest {
     private static final UUID EDIZIONE = UUID.fromString("e0000000-0000-4000-8000-000000000001");
     private static final UUID PRENOTAZIONE = UUID.fromString("b0000000-0000-4000-8000-000000000001");
     private static final String DUE_BOTTIGLIE = "{\"bottiglie\": 2}";
-    private static final String VISA = "{\"metodo\": \"CARTA_DI_PROVA\"}";
-    private static final List<String> MENU = List.of("CARTA_DI_PROVA", "CARTA_DI_PROVA_RIFIUTATA");
+    /** Il riferimento che il modulo di pagamento crea nel browser: per Edizioni una stringa opaca. */
+    private static final String TOKEN = "ctoken_1QxGiulia";
+    private static final String CARTA = "{\"metodoPagamento\": \"" + TOKEN + "\"}";
 
     @DynamicPropertySource
     static void puntaAllaJwksDiProva(DynamicPropertyRegistry registro) {
@@ -103,7 +106,7 @@ class PrenotazioniControllerTest {
 
     @Test
     void ilSocioPrenotaComeSeStessoERiceve201ConLocation() throws Exception {
-        when(servizio.prenota(eq(EDIZIONE), any(), eq(2))).thenReturn(vista());
+        when(servizio.prenota(eq(EDIZIONE), any(), eq(2), anyBoolean())).thenReturn(vista());
 
         mvc.perform(come("github:1001", "SOCIO", post("/edizioni/{id}/prenotazioni", EDIZIONE)
                         .contentType(MediaType.APPLICATION_JSON).content(DUE_BOTTIGLIE)))
@@ -115,17 +118,40 @@ class PrenotazioniControllerTest {
                 .andExpect(jsonPath("$.edizione.id").value(EDIZIONE.toString()))
                 .andExpect(jsonPath("$.ritiro.inizio").value("2026-08-22T18:00:00+02:00"));
 
-        verify(servizio).prenota(EDIZIONE, new Acquirente("github:1001", true), 2);
+        verify(servizio).prenota(EDIZIONE, new Acquirente("github:1001", true), 2, false);
+    }
+
+    @Test
+    void laConfermaDellaMaggioreEtaArrivaAlServizio() throws Exception {
+        when(servizio.prenota(eq(EDIZIONE), any(), eq(2), anyBoolean())).thenReturn(vista());
+
+        mvc.perform(come("google:2002", "CLIENTE", post("/edizioni/{id}/prenotazioni", EDIZIONE)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"bottiglie\": 2, \"maggiorenne\": true}")))
+                .andExpect(status().isCreated());
+
+        verify(servizio).prenota(EDIZIONE, new Acquirente("google:2002", false), 2, true);
+    }
+
+    @Test
+    void senzaLaConfermaDellaMaggioreEtaRisponde409ConIlMotivo() throws Exception {
+        when(servizio.prenota(eq(EDIZIONE), any(), anyInt(), anyBoolean()))
+                .thenThrow(new PrenotazioneNonPossibile(PrenotazioneNonPossibile.Motivo.MAGGIORE_ETA_NON_CONFERMATA,
+                        "Per prenotare devi confermare di avere almeno 18 anni."));
+
+        mvc.perform(come("google:2002", "CLIENTE", post("/edizioni/{id}/prenotazioni", EDIZIONE)
+                        .contentType(MediaType.APPLICATION_JSON).content(DUE_BOTTIGLIE)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.motivo").value("MAGGIORE_ETA_NON_CONFERMATA"));
     }
 
     @Test
     void ilClienteNonESocio() throws Exception {
-        when(servizio.prenota(eq(EDIZIONE), any(), eq(2))).thenReturn(vista());
+        when(servizio.prenota(eq(EDIZIONE), any(), eq(2), anyBoolean())).thenReturn(vista());
 
         mvc.perform(come("google:2002", "CLIENTE", post("/edizioni/{id}/prenotazioni", EDIZIONE)
                 .contentType(MediaType.APPLICATION_JSON).content(DUE_BOTTIGLIE))).andExpect(status().isCreated());
 
-        verify(servizio).prenota(EDIZIONE, new Acquirente("google:2002", false), 2);
+        verify(servizio).prenota(EDIZIONE, new Acquirente("google:2002", false), 2, false);
     }
 
     @Test
@@ -162,7 +188,7 @@ class PrenotazioniControllerTest {
 
     @Test
     void iRifiutiDelleRegoleDiventano409ConIlMotivo() throws Exception {
-        when(servizio.prenota(eq(EDIZIONE), any(), anyInt()))
+        when(servizio.prenota(eq(EDIZIONE), any(), anyInt(), anyBoolean()))
                 .thenThrow(new PrenotazioneNonPossibile(PrenotazioneNonPossibile.Motivo.PRELAZIONE_DEI_SOCI,
                         "Fino al 15 luglio 2026 alle 10:24 l'edizione è in prelazione"))
                 .thenThrow(new PrenotazioneNonPossibile(PrenotazioneNonPossibile.Motivo.LIMITE_PER_PERSONA,
@@ -186,48 +212,73 @@ class PrenotazioniControllerTest {
 
     @Test
     void ilSocioPagaLaSuaPrenotazioneERiceve202() throws Exception {
-        when(servizio.paga(PRENOTAZIONE, "github:1001", "CARTA_DI_PROVA")).thenReturn(vistaConPagamento());
+        when(servizio.paga(PRENOTAZIONE, "github:1001", TOKEN)).thenReturn(vistaConPagamento());
 
-        paga("github:1001", "SOCIO", VISA)
+        paga("github:1001", "SOCIO", CARTA)
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.stato").value("IN_ATTESA_PAGAMENTO"))
-                .andExpect(jsonPath("$.pagamento.metodo").value("CARTA_DI_PROVA"))
                 .andExpect(jsonPath("$.pagamento.richiestoIl").value("2026-07-09T08:26:00Z"))
+                // Il riferimento del modulo vale una volta sola: non torna indietro
+                .andExpect(jsonPath("$.pagamento.metodo").doesNotExist())
+                .andExpect(jsonPath("$.pagamento.carta").isEmpty())
                 .andExpect(jsonPath("$.numeriBottiglia.length()").value(0));
 
-        verify(servizio).paga(PRENOTAZIONE, "github:1001", "CARTA_DI_PROVA");
+        verify(servizio).paga(PRENOTAZIONE, "github:1001", TOKEN);
     }
 
     @Test
     void senzaTokenOConUnAltroRuoloNonSiPaga() throws Exception {
         mvc.perform(post("/prenotazioni/{id}/pagamento", PRENOTAZIONE).contentType(MediaType.APPLICATION_JSON)
-                .content(VISA)).andExpect(status().isUnauthorized());
+                .content(CARTA)).andExpect(status().isUnauthorized());
         for (String ruolo : List.of("DISTILLATORE", "ADMIN", "RESP_ACQUISTI")) {
-            paga("github:42", ruolo, VISA).andExpect(status().isForbidden());
+            paga("github:42", ruolo, CARTA).andExpect(status().isForbidden());
         }
         verifyNoInteractions(servizio);
     }
 
     @Test
-    void senzaMetodoRisponde400() throws Exception {
-        for (String corpo : List.of("{}", "{\"metodo\": \"\"}", "{\"metodo\": \"" + "x".repeat(65) + "\"}")) {
+    void senzaMetodoOConUnMetodoMalFormatoRisponde400() throws Exception {
+        for (String corpo : List.of("{}", "{\"metodoPagamento\": \"\"}",
+                "{\"metodoPagamento\": \"" + "x".repeat(256) + "\"}",
+                "{\"metodoPagamento\": \"ctoken_1/../../v1/refunds\"}",
+                // Il campo del vecchio menu non vale più
+                "{\"metodo\": \"CARTA_DI_PROVA\"}")) {
             paga("github:1001", "SOCIO", corpo)
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.campi[0].campo").value("metodo"));
+                    .andExpect(jsonPath("$.campi[0].campo").value("metodoPagamento"));
         }
         verifyNoInteractions(servizio);
     }
 
     @Test
-    void unaCartaFuoriDalMenuRisponde400ConLeCarteAccettate() throws Exception {
-        when(servizio.paga(PRENOTAZIONE, "github:1001", "CARTA_SCONOSCIUTA"))
-                .thenThrow(new MetodoNonAccettato("CARTA_SCONOSCIUTA", MENU));
+    void chiHaPrenotatoAnnullaPrimaDiPagareERiceveLaPrenotazioneAnnullata() throws Exception {
+        when(servizio.annulla(PRENOTAZIONE, "github:1001")).thenReturn(vista());
 
-        paga("github:1001", "SOCIO", "{\"metodo\": \"CARTA_SCONOSCIUTA\"}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.title").value("Metodo di pagamento non accettato"))
-                .andExpect(jsonPath("$.metodiAccettati[0]").value("CARTA_DI_PROVA"))
-                .andExpect(jsonPath("$.metodiAccettati[1]").value("CARTA_DI_PROVA_RIFIUTATA"));
+        for (String ruolo : List.of("SOCIO", "CLIENTE")) {
+            annulla("github:1001", ruolo).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(
+                    PRENOTAZIONE.toString()));
+        }
+        mvc.perform(post("/prenotazioni/{id}/annullamento", PRENOTAZIONE)).andExpect(status().isUnauthorized());
+        for (String ruolo : List.of("DISTILLATORE", "ADMIN", "RESP_ACQUISTI")) {
+            annulla("github:1001", ruolo).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void unAnnullamentoNonPossibileDiventa409ConIlMotivo() throws Exception {
+        when(servizio.annulla(eq(PRENOTAZIONE), any()))
+                .thenThrow(new AnnullamentoNonPossibile(AnnullamentoNonPossibile.Motivo.PAGAMENTO_IN_CORSO,
+                        "Il pagamento è già partito"))
+                .thenThrow(new AnnullamentoNonPossibile(AnnullamentoNonPossibile.Motivo.PRENOTAZIONE_CHIUSA,
+                        "La prenotazione è già annullata."))
+                .thenThrow(new PrenotazioneNonTrovata(PRENOTAZIONE));
+
+        annulla("github:1001", "SOCIO").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Annullamento non possibile"))
+                .andExpect(jsonPath("$.motivo").value("PAGAMENTO_IN_CORSO"));
+        annulla("github:1001", "SOCIO").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.motivo").value("PRENOTAZIONE_CHIUSA"));
+        annulla("github:2002", "SOCIO").andExpect(status().isNotFound());
     }
 
     @Test
@@ -239,13 +290,13 @@ class PrenotazioniControllerTest {
                         "Il tempo per pagare è finito alle 10:39"))
                 .thenThrow(new PrenotazioneNonTrovata(PRENOTAZIONE));
 
-        paga("github:1001", "SOCIO", VISA).andExpect(status().isConflict())
+        paga("github:1001", "SOCIO", CARTA).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Pagamento non possibile"))
                 .andExpect(jsonPath("$.motivo").value("PAGAMENTO_GIA_RICHIESTO"));
-        paga("github:1001", "SOCIO", VISA).andExpect(status().isConflict())
+        paga("github:1001", "SOCIO", CARTA).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.motivo").value("PRENOTAZIONE_SCADUTA"))
                 .andExpect(jsonPath("$.detail").value("Il tempo per pagare è finito alle 10:39"));
-        paga("github:1001", "SOCIO", VISA).andExpect(status().isNotFound());
+        paga("github:1001", "SOCIO", CARTA).andExpect(status().isNotFound());
     }
 
     // ---------------------------------------------------------------- regole di vendita
@@ -253,7 +304,7 @@ class PrenotazioniControllerTest {
     @Test
     void leRegoleDiVenditaLeLeggonoTuttiIRuoli() throws Exception {
         when(servizio.regole()).thenReturn(new RegoleDiVenditaVista(7, 2, 6, new BigDecimal("45.00"),
-                new BigDecimal("52.00"), 15, MENU));
+                new BigDecimal("52.00"), 15));
 
         for (String ruolo : List.of("SOCIO", "CLIENTE", "DISTILLATORE", "RESP_ACQUISTI", "ADMIN")) {
             mvc.perform(come("github:42", ruolo, get("/regole-di-vendita")))
@@ -262,7 +313,7 @@ class PrenotazioniControllerTest {
                     .andExpect(jsonPath("$.bottigliePerSocio").value(2))
                     .andExpect(jsonPath("$.prezzoSoci").value(45.00))
                     .andExpect(jsonPath("$.minutiPerPagare").value(15))
-                    .andExpect(jsonPath("$.metodiDiPagamento[1]").value("CARTA_DI_PROVA_RIFIUTATA"));
+                    .andExpect(jsonPath("$.metodiDiPagamento").doesNotExist());
         }
         mvc.perform(get("/regole-di-vendita")).andExpect(status().isUnauthorized());
     }
@@ -272,6 +323,10 @@ class PrenotazioniControllerTest {
     private ResultActions prenotaComeCliente() throws Exception {
         return mvc.perform(come("google:2002", "CLIENTE", post("/edizioni/{id}/prenotazioni", EDIZIONE)
                 .contentType(MediaType.APPLICATION_JSON).content(DUE_BOTTIGLIE)));
+    }
+
+    private ResultActions annulla(String sub, String ruolo) throws Exception {
+        return mvc.perform(come(sub, ruolo, post("/prenotazioni/{id}/annullamento", PRENOTAZIONE)));
     }
 
     private ResultActions paga(String sub, String ruolo, String corpo) throws Exception {
@@ -289,8 +344,7 @@ class PrenotazioniControllerTest {
 
     /** Pagamento chiesto due minuti dopo la prenotazione: l'esito non è ancora arrivato. */
     private static PrenotazioneVista vistaConPagamento() {
-        return vista(new PrenotazioneVista.Pagamento("CARTA_DI_PROVA", Instant.parse("2026-07-09T08:26:00Z"), null,
-                null));
+        return vista(new PrenotazioneVista.Pagamento(Instant.parse("2026-07-09T08:26:00Z"), null, null, null));
     }
 
     private static PrenotazioneVista vista(PrenotazioneVista.Pagamento pagamento) {
@@ -299,7 +353,7 @@ class PrenotazioniControllerTest {
                 OffsetDateTime.parse("2026-08-22T18:00:00+02:00"), OffsetDateTime.parse("2026-08-22T20:00:00+02:00"),
                 "In distilleria", "Un documento d’identità");
         return new PrenotazioneVista(PRENOTAZIONE,
-                new PrenotazioneVista.EdizioneInBreve(EDIZIONE, "lavanda", "Alta Val Varaita (Alpi Cozie)", 600,
+                new PrenotazioneVista.EdizioneInBreve(EDIZIONE, "lavanda", Stagione.ESTATE, "Alta Val Varaita (Alpi Cozie)", 600,
                         Instant.parse("2026-07-08T08:00:00Z")),
                 Canale.SOCI, 2, new BigDecimal("45.00"), new BigDecimal("90.00"), StatoPrenotazione.IN_ATTESA_PAGAMENTO,
                 prenotata, prenotata.plusSeconds(900), pagamento, List.of(), null, null, ritiro);

@@ -4,6 +4,7 @@ import { Outlet, useNavigate } from 'react-router';
 import logoChiaroPng from '../assets/logo-chiaro.png';
 import logoChiaroWebp from '../assets/logo-chiaro.webp';
 import { prendiPaginaDopoAccesso } from '../sessione/accesso';
+import { AvvisiInDiretta } from '../sessione/Avvisi';
 import { useSessione } from '../sessione/Sessione';
 import { Avviso } from './Avviso';
 import { Intestazione } from './Intestazione';
@@ -23,8 +24,10 @@ export function Layout() {
     }
   }, [stato.tipo, naviga]);
 
+  // Un solo WebSocket degli avvisi per tutto il sito (da socio o da cliente):
+  // la campanella in alto e l'area soci lo condividono
   return (
-    <>
+    <AvvisiInDiretta>
       <a className="salta" href="#contenuto">
         Vai al contenuto
       </a>
@@ -65,6 +68,6 @@ export function Layout() {
           </div>
         </div>
       </footer>
-    </>
+    </AvvisiInDiretta>
   );
 }

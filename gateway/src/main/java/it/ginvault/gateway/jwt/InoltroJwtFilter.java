@@ -19,7 +19,8 @@ import org.springframework.web.server.ServerWebExchange;
  *  1) TOGLIE qualsiasi header Authorization arrivato dal client (nessuno può
  *     presentarsi ai servizi con un token fabbricato da sé);
  *  2) se l'utente ha una sessione autenticata, firma un JWT nuovo con la sua
- *     identità e i suoi ruoli e lo aggiunge come "Authorization: Bearer ...".
+ *     identità e il suo ruolo attivo (RuoloAttivo) e lo aggiunge come
+ *     "Authorization: Bearer ...".
  *
  * È un GlobalFilter: vale per tutte le route, comprese le richieste di upgrade
  * WebSocket verso notifiche (l'handshake è una normale GET HTTP, quindi riceve
@@ -42,7 +43,9 @@ class InoltroJwtFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         return exchange.getPrincipal()
                 .filter(OAuth2AuthenticationToken.class::isInstance)
-                .map(principal -> emettitore.emetti(UtenteGinVault.da((OAuth2AuthenticationToken) principal)))
+                // Con il ruolo attivo scelto nella sessione ("Agisci come…")
+                .flatMap(principal -> UtenteGinVault.dallaSessione(exchange, (OAuth2AuthenticationToken) principal))
+                .map(emettitore::emetti)
                 .map(Optional::of)
                 .defaultIfEmpty(Optional.empty())   // utente anonimo (es. /api/*/health)
                 .flatMap(jwt -> chain.filter(conAutorizzazione(exchange, jwt)));

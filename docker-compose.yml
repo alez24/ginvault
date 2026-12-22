@@ -404,6 +404,10 @@ services:
       # Le reti di Compose non sono "internal": pagamenti raggiunge
       # api.stripe.com su Internet.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      # La chiave PUBBLICABILE di test (pk_test_...), anche lei dal .env: il
+      # browser la riceve da GET /api/pagamenti/configurazione per mostrare il
+      # modulo di pagamento. Vuota: si prenota, ma non si paga.
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
     depends_on:
       pagamenti-db:
         condition: service_healthy

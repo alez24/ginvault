@@ -1,6 +1,7 @@
 package it.ginvault.gateway.jwt;
 
 import java.time.Instant;
+import java.util.List;
 
 import it.ginvault.gateway.sicurezza.UtenteGinVault;
 
@@ -39,8 +40,9 @@ public class EmettitoreJwt {
                 .subject(utente.sub())
                 .issuedAt(ora)
                 .expiresAt(ora.plus(proprieta.durata()))
-                // I servizi trasformano "roles" in authority ROLE_* (vedi il loro application.yml)
-                .claim("roles", utente.ruoli());
+                // I servizi trasformano "roles" in authority ROLE_* (vedi il loro application.yml).
+                // Solo il ruolo ATTIVO (RuoloAttivo): chi ha più ruoli agisce con uno alla volta.
+                .claim("roles", List.of(utente.ruoloAttivo()));
         if (utente.nome() != null) {
             claims.claim("name", utente.nome());
         }

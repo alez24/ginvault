@@ -68,31 +68,46 @@ class LettoreComandi {
     }
 
     /**
-     * RichiestaPagamento v1 o v2. Cambia solo il campo "metodo":
-     *  - v2: il metodo di GinVault (MetodoDiPagamento: CARTA_DI_PROVA, CARTA_DI_PROVA_RIFIUTATA);
-     *  - v1: l'id di Stripe (pm_card_visa, pm_card_chargeDeclined), che faceva uscire il
-     *    modello di Stripe da Pagamenti. Si legge ancora, per i comandi scritti da un
-     *    Edizioni non aggiornato o rimasti nel topic, e si traduce subito qui.
+     * RichiestaPagamento v1, v2 o v3. Cambia solo il campo del metodo:
+     *  - v3: "metodoPagamento", il riferimento che il modulo di pagamento ha
+     *    creato nel browser (per Stripe un ConfirmationToken). Diventa una
+     *    CARTA_INSERITA con il suo token;
+     *  - v2: "metodo", una carta di prova del vecchio menu (CARTA_DI_PROVA, CARTA_DI_PROVA_RIFIUTATA);
+     *  - v1: "metodo" con l'id di Stripe (pm_card_visa, pm_card_chargeDeclined), che faceva
+     *    uscire il modello di Stripe da Pagamenti.
+     * La v1 e la v2 si leggono ancora, per i comandi scritti da un Edizioni
+     * non aggiornato o rimasti nel topic.
      */
     RichiestaDiPagamento richiestaPagamento(Busta busta) {
-        RichiestaPagamento comando = payload(busta, RichiestaPagamento.class, 1, 2);
+        RichiestaPagamento comando = payload(busta, RichiestaPagamento.class, 1, 2, 3);
+        boolean conModulo = busta.versione() == 3;
         richiesti(busta, "prenotazioneId", comando.prenotazioneId(), "edizioneId", comando.edizioneId(),
                 "acquirente", comando.acquirente(), "importoCentesimi", comando.importoCentesimi(),
-                "valuta", comando.valuta(), "metodo", comando.metodo());
-        MetodoDiPagamento metodo = busta.versione() == 1 ? daIdStripe(busta, comando.metodo())
-                : metodo(busta, comando.metodo());
+                "valuta", comando.valuta(), conModulo ? "metodoPagamento" : "metodo",
+                conModulo ? comando.metodoPagamento() : comando.metodo());
+        MetodoDiPagamento metodo = switch (busta.versione()) {
+            case 1 -> daIdStripe(busta, comando.metodo());
+            case 2 -> metodo(busta, comando.metodo());
+            default -> MetodoDiPagamento.CARTA_INSERITA;
+        };
         try {
             return new RichiestaDiPagamento(comando.prenotazioneId(), comando.edizioneId(), comando.acquirente(),
-                    comando.importoCentesimi(), comando.valuta(), metodo, comando.descrizione());
+                    comando.importoCentesimi(), comando.valuta(), metodo, comando.descrizione(),
+                    conModulo ? comando.metodoPagamento() : null);
         } catch (IllegalArgumentException errore) {
             throw new ComandoNonValido("RichiestaPagamento non valida (eventId " + busta.eventId() + "): "
                     + errore.getMessage());
         }
     }
 
+    /** Solo per la versione 2: le carte di prova del vecchio menu. */
     private static MetodoDiPagamento metodo(Busta busta, String metodo) {
         try {
-            return MetodoDiPagamento.valueOf(metodo);
+            MetodoDiPagamento scelto = MetodoDiPagamento.valueOf(metodo);
+            if (scelto == MetodoDiPagamento.CARTA_INSERITA) {
+                throw new IllegalArgumentException("una carta inserita arriva con la versione 3");
+            }
+            return scelto;
         } catch (IllegalArgumentException sconosciuto) {
             throw new ComandoNonValido("RichiestaPagamento con un metodo di pagamento sconosciuto: " + metodo
                     + " (eventId " + busta.eventId() + ")");
@@ -171,14 +186,15 @@ class LettoreComandi {
     }
 
     /**
-     * RichiestaPagamento v1 e v2, da Edizioni: addebitare una prenotazione. Le
-     * due versioni hanno gli stessi campi; cambia il significato di "metodo".
+     * RichiestaPagamento v1, v2 e v3, da Edizioni: addebitare una prenotazione.
+     * Le v1 e v2 hanno "metodo" (con due significati), la v3 "metodoPagamento".
      *
      * @param importoCentesimi 2 bottiglie a 45,00 euro -> 9000
      * @param metodo           v2: CARTA_DI_PROVA o CARTA_DI_PROVA_RIFIUTATA; v1: pm_card_visa o pm_card_chargeDeclined
+     * @param metodoPagamento  v3: il riferimento del modulo di pagamento (ctoken_...), opaco per Edizioni
      */
     record RichiestaPagamento(UUID prenotazioneId, UUID edizioneId, String acquirente, Long importoCentesimi,
-                                String valuta, String metodo, String descrizione) {
+                                String valuta, String metodo, String metodoPagamento, String descrizione) {
     }
 
     /**

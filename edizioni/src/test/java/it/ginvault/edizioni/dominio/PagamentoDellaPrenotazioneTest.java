@@ -29,21 +29,23 @@ class PagamentoDellaPrenotazioneTest {
             new BigDecimal("45"), new BigDecimal("52"), Duration.ofMinutes(15));
 
     private static final Acquirente GIULIA = new Acquirente("github:1001", true);
-    private static final String VISA = "CARTA_DI_PROVA";
+    /** Il riferimento del modulo di pagamento: per Edizioni opaco. */
+    private static final String VISA = "ctoken_1QxGiulia";
     private static final String RIFIUTATA = "La banca ha rifiutato la carta.";
 
     // ---------------------------------------------------------------- la richiesta di pagamento
 
     @Test
-    void giuliaChiedeDiPagareConLaCartaDiProva() {
+    void giuliaChiedeDiPagareConLaCartaInseritaNelModulo() {
         Edizione estate = estate();
-        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl());
+        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true);
         Instant dopoDueMinuti = sua.prenotataIl().plus(Duration.ofMinutes(2));
 
         sua.richiediPagamento(VISA, "GinVault: 2 bottiglie", dopoDueMinuti);
 
         assertThat(sua.stato()).isEqualTo(StatoPrenotazione.IN_ATTESA_PAGAMENTO);
-        assertThat(sua.metodoPagamento()).isEqualTo(VISA);
+        // Il riferimento vale una volta sola: va solo nel comando per Pagamenti, non nella prenotazione
+        assertThat(sua.metodoPagamento()).isNull();
         assertThat(sua.pagamentoRichiestoIl()).isEqualTo(dopoDueMinuti);
         assertThat(sua.eventi()).containsExactly(new PagamentoRichiesto(sua.id(), estate.id(), "github:1001", 9000,
                 "eur", VISA, "GinVault: 2 bottiglie", dopoDueMinuti));
@@ -52,16 +54,17 @@ class PagamentoDellaPrenotazioneTest {
     @Test
     void ilPagamentoSiChiedeUnaVoltaSolaEPrimaCheIlTempoFinisca() {
         Edizione estate = estate();
-        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl());
+        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true);
         sua.richiediPagamento(VISA, null, sua.prenotataIl());
         sua.eventiPubblicati();
 
-        assertThatThrownBy(() -> sua.richiediPagamento("CARTA_DI_PROVA_RIFIUTATA", null, sua.prenotataIl()))
+        // Anche un doppio clic: il secondo trova il pagamento già chiesto
+        assertThatThrownBy(() -> sua.richiediPagamento("ctoken_secondoClic", null, sua.prenotataIl()))
                 .isInstanceOfSatisfying(PagamentoNonPossibile.class, rifiuto -> assertThat(rifiuto.motivo())
                         .isEqualTo(PagamentoNonPossibile.Motivo.PAGAMENTO_GIA_RICHIESTO));
 
         Prenotazione scaduta = estate.prenota(new Acquirente("github:1002", true), 1, List.of(), REGOLE,
-                estate.creataIl());
+                estate.creataIl(), true);
         assertThatThrownBy(() -> scaduta.richiediPagamento(VISA, null, scaduta.scadeIl()))
                 .isInstanceOfSatisfying(PagamentoNonPossibile.class, rifiuto -> {
                     assertThat(rifiuto.motivo()).isEqualTo(PagamentoNonPossibile.Motivo.PRENOTAZIONE_SCADUTA);
@@ -75,10 +78,10 @@ class PagamentoDellaPrenotazioneTest {
     @Test
     void unaPrenotazioneConfermataOAnnullataNonSiPagaPiu() {
         Edizione estate = estate();
-        Prenotazione confermata = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl());
+        Prenotazione confermata = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true);
         estate.pagamentoRiuscito(confermata, UUID.randomUUID(), "pi_1", confermata.prenotataIl());
         Prenotazione annullata = estate.prenota(new Acquirente("github:1002", true), 2, List.of(), REGOLE,
-                estate.creataIl());
+                estate.creataIl(), true);
         estate.pagamentoFallito(annullata, RIFIUTATA, annullata.prenotataIl());
 
         for (Prenotazione chiusa : List.of(confermata, annullata)) {
@@ -96,17 +99,18 @@ class PagamentoDellaPrenotazioneTest {
         // 55 soci con 2 bottiglie e uno con 1: 111 bottiglie confermate prima di Giulia
         for (int socio = 1; socio <= 56; socio++) {
             Prenotazione altra = estate.prenota(new Acquirente("github:" + socio, true), socio <= 55 ? 2 : 1,
-                    List.of(), REGOLE, estate.creataIl());
+                    List.of(), REGOLE, estate.creataIl(), true);
             estate.pagamentoRiuscito(altra, UUID.randomUUID(), "pi_" + socio, altra.prenotataIl());
         }
         assertThat(estate.bottiglieNumerate()).isEqualTo(111);
-        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl());
+        Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true);
         UUID pagamento = UUID.randomUUID();
         Instant adesso = sua.prenotataIl().plusSeconds(150);
 
-        EsitoPrenotazione esito = estate.pagamentoRiuscito(sua, pagamento, "pi_3QxYz", adesso);
+        EsitoPrenotazione esito = estate.pagamentoRiuscito(sua, pagamento, "pi_3QxYz", "Visa •••• 4242", adesso);
 
         assertThat(esito).isEqualTo(EsitoPrenotazione.CONFERMATA);
+        assertThat(sua.carta()).isEqualTo("Visa •••• 4242");
         assertThat(sua.stato()).isEqualTo(StatoPrenotazione.CONFERMATA);
         assertThat(sua.numeriDiBottiglia()).containsExactly(112, 113);
         assertThat(sua.pagamentoId()).isEqualTo(pagamento);
@@ -186,7 +190,7 @@ class PagamentoDellaPrenotazioneTest {
                 Canale.SOCI, 2, CausaAnnullamento.PAGAMENTO_RIFIUTATO, RIFIUTATA, adesso));
 
         // L'annullata non conta più nel limite per persona: Giulia prenota di nuovo le sue 2 bottiglie
-        Prenotazione diNuovo = estate.prenota(GIULIA, 2, List.of(sua), REGOLE, adesso);
+        Prenotazione diNuovo = estate.prenota(GIULIA, 2, List.of(sua), REGOLE, adesso, true);
         assertThat(diNuovo.bottiglie()).isEqualTo(2);
 
         sua.eventiPubblicati();
@@ -273,6 +277,84 @@ class PagamentoDellaPrenotazioneTest {
                 assertThat(rimborso.motivo()).isEqualTo("pagamento arrivato a prenotazione annullata"));
     }
 
+    // ---------------------------------------------------------------- l'annullamento di chi ha prenotato
+
+    @Test
+    void primaDiPagareGiuliaAnnullaELeBottiglieTornanoLibere() {
+        Edizione estate = estate();
+        Prenotazione sua = prenotaPer(estate, "github:1001", 2);
+        sua.eventiPubblicati();
+        Instant adesso = sua.prenotataIl().plusSeconds(60);
+
+        estate.rinuncia(sua, adesso);
+
+        assertThat(sua.stato()).isEqualTo(StatoPrenotazione.ANNULLATA);
+        assertThat(sua.causaAnnullamento()).isEqualTo(CausaAnnullamento.RINUNCIA);
+        assertThat(sua.spiegazioneAnnullamento()).startsWith("Hai annullato la prenotazione prima di pagare");
+        assertThat(estate.quote().get(Canale.SOCI).prenotate()).isZero();
+        assertThat(sua.eventi()).containsExactly(new PrenotazioneAnnullata(sua.id(), estate.id(), "github:1001",
+                Canale.SOCI, 2, CausaAnnullamento.RINUNCIA, sua.spiegazioneAnnullamento(), adesso));
+        // Non si paga più, e si può prenotare di nuovo
+        assertThatThrownBy(() -> sua.richiediPagamento(VISA, null, adesso))
+                .isInstanceOfSatisfying(PagamentoNonPossibile.class, rifiuto -> assertThat(rifiuto.motivo())
+                        .isEqualTo(PagamentoNonPossibile.Motivo.PRENOTAZIONE_CHIUSA));
+        assertThat(estate.prenota(GIULIA, 2, List.of(sua), REGOLE, adesso, true).bottiglie()).isEqualTo(2);
+    }
+
+    @Test
+    void conIlPagamentoGiaPartitoNonSiAnnullaEDecideLEsito() {
+        Edizione estate = estate();
+        Prenotazione sua = prenotaPer(estate, "github:1001", 2);
+        sua.richiediPagamento(VISA, null, sua.prenotataIl());
+        sua.eventiPubblicati();
+
+        assertThatThrownBy(() -> estate.rinuncia(sua, sua.prenotataIl().plusSeconds(1)))
+                .isInstanceOfSatisfying(AnnullamentoNonPossibile.class, rifiuto -> {
+                    assertThat(rifiuto.motivo()).isEqualTo(AnnullamentoNonPossibile.Motivo.PAGAMENTO_IN_CORSO);
+                    assertThat(rifiuto.getMessage()).contains("già partito");
+                });
+        assertThat(sua.stato()).isEqualTo(StatoPrenotazione.IN_ATTESA_PAGAMENTO);
+        assertThat(estate.quote().get(Canale.SOCI).prenotate()).isEqualTo(2);
+        assertThat(sua.eventi()).isEmpty();
+
+        // L'esito arriva e conferma: le bottiglie erano ancora sue
+        assertThat(estate.pagamentoRiuscito(sua, UUID.randomUUID(), "pi_1", sua.prenotataIl().plusSeconds(3)))
+                .isEqualTo(EsitoPrenotazione.CONFERMATA);
+    }
+
+    @Test
+    void unaPrenotazioneConfermataOGiaAnnullataNonSiAnnulla() {
+        Edizione estate = estate();
+        Prenotazione confermata = prenotaPer(estate, "github:1001", 2);
+        estate.pagamentoRiuscito(confermata, UUID.randomUUID(), "pi_1", confermata.prenotataIl());
+        Prenotazione annullata = prenotaPer(estate, "github:1002", 1);
+        estate.rinuncia(annullata, annullata.prenotataIl());
+
+        assertThatThrownBy(() -> estate.rinuncia(confermata, Instant.now()))
+                .isInstanceOfSatisfying(AnnullamentoNonPossibile.class, rifiuto -> {
+                    assertThat(rifiuto.motivo()).isEqualTo(AnnullamentoNonPossibile.Motivo.PRENOTAZIONE_CHIUSA);
+                    assertThat(rifiuto.getMessage()).contains("pagata");
+                });
+        assertThatThrownBy(() -> estate.rinuncia(annullata, Instant.now()))
+                .isInstanceOfSatisfying(AnnullamentoNonPossibile.class, rifiuto -> assertThat(rifiuto.motivo())
+                        .isEqualTo(AnnullamentoNonPossibile.Motivo.PRENOTAZIONE_CHIUSA));
+        assertThat(estate.quote().get(Canale.SOCI).prenotate()).isEqualTo(2);
+    }
+
+    @Test
+    void unAddebitoArrivatoComunqueDopoLAnnullamentoSiRestituisce() {
+        // Non succede con Edizioni aggiornato (il pagamento non parte più), ma un comando vecchio rimasto nel topic sì
+        Edizione estate = estate();
+        Prenotazione sua = prenotaPer(estate, "github:1001", 2);
+        estate.rinuncia(sua, sua.prenotataIl());
+        sua.eventiPubblicati();
+
+        assertThat(estate.pagamentoRiuscito(sua, UUID.randomUUID(), "pi_tardi", sua.prenotataIl().plusSeconds(5)))
+                .isEqualTo(EsitoPrenotazione.RIMBORSO_RICHIESTO);
+        assertThat(sua.stato()).isEqualTo(StatoPrenotazione.ANNULLATA);
+        assertThat(estate.quote().get(Canale.SOCI).prenotate()).isZero();
+    }
+
     @Test
     void unEdizioneNonTrattaLePrenotazioniDiUnAltra() {
         Edizione estate = estate();
@@ -282,6 +364,7 @@ class PagamentoDellaPrenotazioneTest {
         assertThatThrownBy(() -> estate.pagamentoRiuscito(inAutunno, UUID.randomUUID(), "pi_1", Instant.now()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> estate.scadenza(inAutunno, Instant.now())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> estate.rinuncia(inAutunno, Instant.now())).isInstanceOf(IllegalArgumentException.class);
         assertThat(inAutunno.stato()).isEqualTo(StatoPrenotazione.IN_ATTESA_PAGAMENTO);
     }
 
@@ -301,6 +384,6 @@ class PagamentoDellaPrenotazioneTest {
     }
 
     private static Prenotazione prenotaPer(Edizione edizione, String socio, int bottiglie) {
-        return edizione.prenota(new Acquirente(socio, true), bottiglie, List.of(), REGOLE, edizione.creataIl());
+        return edizione.prenota(new Acquirente(socio, true), bottiglie, List.of(), REGOLE, edizione.creataIl(), true);
     }
 }

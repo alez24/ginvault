@@ -122,7 +122,9 @@ class GatewayLoginTest {
                 .expectBody()
                 .jsonPath("$.sub").isEqualTo("github:42")
                 .jsonPath("$.nome").isEqualTo("Mario Rossi")
-                .jsonPath("$.ruoli[0]").isEqualTo("DISTILLATORE");
+                // assegnato DISTILLATORE, e ogni account è anche cliente: si parte da distillatore
+                .jsonPath("$.ruoli").isEqualTo(List.of("CLIENTE", "DISTILLATORE"))
+                .jsonPath("$.ruoloAttivo").isEqualTo("DISTILLATORE");
     }
 
     @Test

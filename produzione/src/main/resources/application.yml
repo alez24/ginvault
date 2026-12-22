@@ -34,6 +34,16 @@ spring:
       # Elenco dei piani con le consegne: le collezioni si caricano a blocchi
       # di 50 invece che con una query per piano (il problema "N+1")
       hibernate.default_batch_fetch_size: 50
+    # Gli script di spring.sql.init partono DOPO che Hibernate ha aggiornato lo schema
+    defer-datasource-initialization: true
+
+  # Migrazioni dei DATI (lo schema lo aggiorna Hibernate): script che si possono
+  # ripetere, eseguiti a ogni avvio. Oggi uno: stagione dei piani ed esito
+  # qualità delle consegne registrate prima di dicembre 2026.
+  sql:
+    init:
+      mode: always
+      data-locations: classpath:migrazioni/produzione.sql
 
   kafka:
     # In Compose e su Kubernetes: kafka:9092 (rete kafka-net / NetworkPolicy)

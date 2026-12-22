@@ -16,6 +16,7 @@ import it.ginvault.edizioni.dominio.FormulazioneInCatalogo;
 import it.ginvault.edizioni.dominio.FormulazioneNonUtilizzabile;
 import it.ginvault.edizioni.dominio.RegoleDiVendita;
 import it.ginvault.edizioni.dominio.ResaDiProduzione;
+import it.ginvault.edizioni.dominio.Stagione;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
@@ -79,7 +80,7 @@ public class ServizioEdizioni {
      * un evento che fa annullare l'edizione (azione di compensazione).
      */
     public EdizioneVista crea(UUID formulazioneId, int versione, BigDecimal botanicaDisponibileKg,
-                              String origineBotanica, Map<Canale, Integer> quote) {
+                              String origineBotanica, Stagione stagione, Map<Canale, Integer> quote) {
         // 1. lettura da Ricette (attraverso l'Anti-Corruption Layer)
         FormulazioneInCatalogo formulazione = catalogo.trova(formulazioneId)
                 .orElseThrow(() -> new FormulazioneNonUtilizzabile(
@@ -87,7 +88,7 @@ public class ServizioEdizioni {
 
         // 2. regole di dominio, ancora tutto in memoria
         Edizione edizione = Edizione.nuova(formulazione, versione, botanicaDisponibileKg, origineBotanica, quote,
-                regole.durataPrelazione());
+                regole.durataPrelazione(), stagione);
 
         // 3. da qui la formulazione non si riusa più
         catalogo.segnaUsata(edizione.formulazione(), edizione.id());

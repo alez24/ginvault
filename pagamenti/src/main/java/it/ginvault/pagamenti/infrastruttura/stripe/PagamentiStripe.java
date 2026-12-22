@@ -10,6 +10,7 @@ import com.stripe.exception.CardException;
 import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
+import com.stripe.model.PaymentMethod;
 import com.stripe.model.Refund;
 import com.stripe.model.StripeError;
 import com.stripe.net.RequestOptions;
@@ -36,13 +37,23 @@ import org.springframework.stereotype.Component;
  * nessun soldo vero, le carte sono quelle di prova di Stripe.
  *
  * Addebito "lato server": un PaymentIntent creato e confermato in una sola
- * chiamata (confirm = true) con il metodo scelto da Giulia nel menu. È QUI,
- * e solo qui, che i metodi di GinVault diventano i metodi di prova di Stripe
- * (idStripe): CARTA_DI_PROVA -> pm_card_visa (riesce), CARTA_DI_PROVA_RIFIUTATA
- * -> pm_card_chargeDeclined (rifiutata). Il modello di Stripe non esce da
- * Pagamenti: fuori vanno solo i nostri eventi. Niente redirect
- * (allow_redirects = never): una carta che chiede il 3D Secure diventa un
- * rifiuto AUTENTICAZIONE_RICHIESTA.
+ * chiamata (confirm = true). Con la carta inserita nel modulo di pagamento
+ * (lo Stripe Payment Element, nel browser) arriva un ConfirmationToken
+ * (ctoken_...): il PaymentIntent si conferma con quello, solo carte
+ * (allowed_payment_method_types = card), e il numero della carta non passa mai da
+ * GinVault. Le carte di prova del vecchio menu (RichiestaPagamento v1 e v2)
+ * diventano qui, e solo qui, i metodi di prova di Stripe (idStripe):
+ * CARTA_DI_PROVA -> pm_card_visa, CARTA_DI_PROVA_RIFIUTATA ->
+ * pm_card_chargeDeclined. Il modello di Stripe non esce da Pagamenti: fuori
+ * vanno solo i nostri eventi.
+ *
+ * 3D Secure: non si gestisce. Il pagamento parte dal server, dopo che il
+ * browser ha già lasciato il modulo, e non c'è nessuno a cui mostrare la
+ * verifica della banca. Con la carta inserita error_on_requires_action fa
+ * fallire subito l'addebito (card_error authentication_required); con le
+ * carte di prova lo fa allow_redirects = never (stato requires_action).
+ * Entrambi diventano un rifiuto AUTENTICAZIONE_RICHIESTA, con una
+ * spiegazione chiara per chi compra.
  *
  * Chiave di idempotenza (header Idempotency-Key) legata alla prenotazione:
  * "ginvault-pagamento-<prenotazione>" e "ginvault-rimborso-<prenotazione>".
@@ -51,7 +62,7 @@ import org.springframework.stereotype.Component;
  * ricorda le chiavi per almeno 24 ore).
  *
  * Come si traducono le risposte:
- *  - PaymentIntent "succeeded"            -> Riuscito
+ *  - PaymentIntent "succeeded"            -> Riuscito, con la carta usata ("Visa •••• 4242")
  *  - PaymentIntent "requires_action"      -> Rifiutato AUTENTICAZIONE_RICHIESTA
  *  - 402 card_error (CardException)       -> Rifiutato CARTA_RIFIUTATA, con il decline code
  *  - 400/404 (InvalidRequestException)    -> Rifiutato RICHIESTA_NON_VALIDA
@@ -110,15 +121,23 @@ public class PagamentiStripe implements ProviderDiPagamento {
         PaymentIntentCreateParams.Builder parametri = PaymentIntentCreateParams.builder()
                 .setAmount(richiesta.importoCentesimi())
                 .setCurrency(richiesta.valuta())
-                .setPaymentMethod(idStripe(richiesta.metodo()))
                 .setConfirm(true)
-                .setAutomaticPaymentMethods(AutomaticPaymentMethods.builder()
-                        .setEnabled(true)
-                        .setAllowRedirects(AllowRedirects.NEVER)
-                        .build())
+                // Per la ricevuta: marca e ultime 4 cifre della carta, nella stessa risposta
+                .addExpand("payment_method")
                 // Solo gli id: chi ha prenotato resta in GinVault, non nella dashboard di Stripe
                 .putMetadata("prenotazioneId", richiesta.prenotazioneId().toString())
                 .putMetadata("edizioneId", richiesta.edizioneId().toString());
+        if (richiesta.metodo() == MetodoDiPagamento.CARTA_INSERITA) {
+            parametri.setConfirmationToken(richiesta.tokenDiConferma())
+                    .addAllowedPaymentMethodType(PaymentIntentCreateParams.AllowedPaymentMethodType.CARD)
+                    .setErrorOnRequiresAction(true);
+        } else {
+            parametri.setPaymentMethod(idStripe(richiesta.metodo()))
+                    .setAutomaticPaymentMethods(AutomaticPaymentMethods.builder()
+                            .setEnabled(true)
+                            .setAllowRedirects(AllowRedirects.NEVER)
+                            .build());
+        }
         if (richiesta.descrizione() != null && !richiesta.descrizione().isBlank()) {
             parametri.setDescription(richiesta.descrizione());
         }
@@ -126,7 +145,7 @@ public class PagamentiStripe implements ProviderDiPagamento {
             PaymentIntent pagamento = cliente().v1().paymentIntents()
                     .create(parametri.build(), opzioni(CHIAVE_PAGAMENTO + richiesta.prenotazioneId()));
             return switch (pagamento.getStatus()) {
-                case "succeeded" -> new EsitoAddebito.Riuscito(pagamento.getId());
+                case "succeeded" -> new EsitoAddebito.Riuscito(pagamento.getId(), carta(pagamento));
                 case "requires_action" -> new EsitoAddebito.Rifiutato(MotivoRifiuto.AUTENTICAZIONE_RICHIESTA,
                         "authentication_required", spiegazione("authentication_required"), pagamento.getId());
                 default -> throw new ProviderNonDisponibile("Stripe ha risposto con il PaymentIntent "
@@ -135,14 +154,20 @@ public class PagamentiStripe implements ProviderDiPagamento {
             };
         } catch (CardException rifiuto) {
             String codice = rifiuto.getDeclineCode() != null ? rifiuto.getDeclineCode() : rifiuto.getCode();
-            MotivoRifiuto motivo = "authentication_required".equals(codice)
+            MotivoRifiuto motivo = chiedeLaVerifica(codice) || chiedeLaVerifica(rifiuto.getCode())
                     ? MotivoRifiuto.AUTENTICAZIONE_RICHIESTA : MotivoRifiuto.CARTA_RIFIUTATA;
+            if (motivo == MotivoRifiuto.AUTENTICAZIONE_RICHIESTA) {
+                codice = "authentication_required";
+            }
             return new EsitoAddebito.Rifiutato(motivo, codice, spiegazione(codice), paymentIntent(rifiuto));
         } catch (InvalidRequestException nonValida) {
             LOG.warn("Stripe non accetta l'addebito della prenotazione {} ({}{}): {}", richiesta.prenotazioneId(),
                     nonValida.getCode(), richiestaStripe(nonValida), messaggio(nonValida));
-            return new EsitoAddebito.Rifiutato(MotivoRifiuto.RICHIESTA_NON_VALIDA, nonValida.getCode(),
-                    "Stripe non accetta la richiesta di pagamento (" + nonValida.getCode() + ").",
+            String spiegazione = richiesta.metodo() == MetodoDiPagamento.CARTA_INSERITA
+                    ? "Il modulo di pagamento non è più valido (scaduto o già usato): prenota di nuovo e"
+                            + " inserisci la carta."
+                    : "Stripe non accetta la richiesta di pagamento (" + nonValida.getCode() + ").";
+            return new EsitoAddebito.Rifiutato(MotivoRifiuto.RICHIESTA_NON_VALIDA, nonValida.getCode(), spiegazione,
                     paymentIntent(nonValida));
         } catch (StripeException errore) {
             throw nonDisponibile("l'addebito della prenotazione " + richiesta.prenotazioneId(), errore);
@@ -176,7 +201,36 @@ public class PagamentiStripe implements ProviderDiPagamento {
         return switch (metodo) {
             case CARTA_DI_PROVA -> "pm_card_visa";
             case CARTA_DI_PROVA_RIFIUTATA -> "pm_card_chargeDeclined";
+            case CARTA_INSERITA -> throw new IllegalArgumentException(
+                    "Una carta inserita nel modulo non ha un id di prova: si paga con il suo token");
         };
+    }
+
+    /** I codici con cui Stripe dice che la carta chiede il 3D Secure. */
+    private static boolean chiedeLaVerifica(String codice) {
+        return "authentication_required".equals(codice) || "payment_intent_authentication_failure".equals(codice);
+    }
+
+    /** "Visa •••• 4242": marca e ultime cifre della carta del PaymentIntent, se Stripe le ha mandate. */
+    static String carta(PaymentIntent pagamento) {
+        PaymentMethod metodo = pagamento.getPaymentMethodObject();
+        if (metodo == null || metodo.getCard() == null || metodo.getCard().getLast4() == null) {
+            return null;
+        }
+        String marca = metodo.getCard().getBrand() == null ? "" : metodo.getCard().getBrand();
+        String nome = switch (marca) {
+            case "visa" -> "Visa";
+            case "mastercard" -> "Mastercard";
+            case "amex" -> "American Express";
+            case "discover" -> "Discover";
+            case "diners" -> "Diners Club";
+            case "jcb" -> "JCB";
+            case "unionpay" -> "UnionPay";
+            case "cartes_bancaires" -> "Cartes Bancaires";
+            case "" , "unknown" -> "Carta";
+            default -> Character.toUpperCase(marca.charAt(0)) + marca.substring(1);
+        };
+        return nome + " •••• " + metodo.getCard().getLast4();
     }
 
     private StripeClient cliente() {
@@ -235,8 +289,8 @@ public class PagamentiStripe implements ProviderDiPagamento {
             case "expired_card" -> "La carta è scaduta.";
             case "incorrect_cvc" -> "Il codice di sicurezza (CVC) non è corretto.";
             case "processing_error" -> "La banca non è riuscita a elaborare il pagamento.";
-            case "authentication_required" -> "La carta chiede una verifica (3D Secure) che un pagamento dal"
-                    + " server non può completare.";
+            case "authentication_required" -> "Questa carta chiede la verifica 3D Secure della banca, che GinVault"
+                    + " non gestisce: il pagamento non è partito. Prenota di nuovo e usa un'altra carta.";
             default -> "La banca ha rifiutato la carta (" + codice + ").";
         };
     }

@@ -76,6 +76,9 @@ public class PianoDiProduzione {
     /** Come in Edizioni: al massimo 100 caratteri. */
     private static final int MASSIMO_ORIGINE = 100;
 
+    /** Le bottiglie di un'edizione sono al massimo 600 (Tiratura.MASSIMA in Edizioni). */
+    public static final int TIRATURA_MASSIMA = 600;
+
     @Id
     private UUID id;
 
@@ -110,6 +113,14 @@ public class PianoDiProduzione {
     /** La tiratura decisa da Edizioni alla creazione (600 bottiglie). */
     @Column(name = "tiratura_prevista", nullable = false, updatable = false)
     private int tiraturaPrevista;
+
+    /**
+     * PRIMAVERA, ESTATE, AUTUNNO o INVERNO, da EdizioneCreata: dà il nome
+     * all'edizione nelle pagine del piano. NOT NULL nel database dopo la
+     * migrazione (migrazioni/produzione.sql).
+     */
+    @Column(name = "stagione", length = 10, updatable = false)
+    private String stagione;
 
     /** Le consegne applicate al piano, nell'ordine di arrivo. */
     @ElementCollection
@@ -146,8 +157,9 @@ public class PianoDiProduzione {
 
     private PianoDiProduzione(UUID edizioneId, UUID formulazioneId, int formulazioneVersione, String botanica,
                               BigDecimal grammiPerBottiglia, String origineRichiesta, BigDecimal kgPrevisti,
-                              int tiraturaPrevista, Instant adesso) {
+                              int tiraturaPrevista, String stagione, Instant adesso) {
         this.id = UUID.randomUUID();
+        this.stagione = stagione;
         this.edizioneId = edizioneId;
         this.formulazioneId = formulazioneId;
         this.formulazioneVersione = formulazioneVersione;
@@ -170,6 +182,19 @@ public class PianoDiProduzione {
     public static PianoDiProduzione nuovo(UUID edizioneId, UUID formulazioneId, int formulazioneVersione,
                                           String botanica, BigDecimal grammiPerBottiglia, String origineRichiesta,
                                           BigDecimal kgPrevisti, int tiraturaPrevista, Instant adesso) {
+        return nuovo(edizioneId, formulazioneId, formulazioneVersione, botanica, grammiPerBottiglia,
+                origineRichiesta, kgPrevisti, tiraturaPrevista, null, adesso);
+    }
+
+    /**
+     * Come sopra, con la stagione scelta in Edizioni. Senza (un EdizioneCreata
+     * di prima di dicembre 2026) vale la stagione meteorologica di adesso, a
+     * Roma: è la stessa regola di Edizioni.
+     */
+    public static PianoDiProduzione nuovo(UUID edizioneId, UUID formulazioneId, int formulazioneVersione,
+                                          String botanica, BigDecimal grammiPerBottiglia, String origineRichiesta,
+                                          BigDecimal kgPrevisti, int tiraturaPrevista, String stagione,
+                                          Instant adesso) {
         if (edizioneId == null || formulazioneId == null) {
             throw new PianoNonValido("Servono l'edizione e la formulazione");
         }
@@ -194,7 +219,7 @@ public class PianoDiProduzione {
             throw new PianoNonValido("La tiratura prevista deve essere di almeno una bottiglia");
         }
         return new PianoDiProduzione(edizioneId, formulazioneId, formulazioneVersione, Origini.botanica(botanica),
-                grammiPerBottiglia, origine, kg, tiraturaPrevista, adesso);
+                grammiPerBottiglia, origine, kg, tiraturaPrevista, Stagioni.verifica(stagione, adesso), adesso);
     }
 
     // ---------------------------------------------------------------- comportamento
@@ -222,7 +247,7 @@ public class PianoDiProduzione {
         String motivo = motivo(consegna, ordinati, arrivati, origine, stessaOrigine);
 
         consegne.add(new ConsegnaNelPiano(consegna.ordineId(), consegna.lottoId(), origine, ordinati, arrivati,
-                utilizzabili, motivo, consegna.consegnataIl()));
+                utilizzabili, consegna.esitoQualita(), motivo, consegna.consegnataIl()));
         aggiornatoIl = adesso;
         BigDecimal prima = kgDisponibili;
         BigDecimal dopo = ricalcolaDisponibili();
@@ -472,12 +497,20 @@ public class PianoDiProduzione {
 
     /**
      * Quante bottiglie si possono riempire con i kg disponibili, per difetto:
-     * 10,8 kg a 20 g per bottiglia = 540. Lo stesso conto di Edizioni.
+     * 10,8 kg a 20 g per bottiglia = 540. Lo stesso conto di Edizioni, con lo
+     * stesso tetto: con più botanica del previsto (12,5 kg = 625) restano 600,
+     * perché un'edizione non ha più di 600 bottiglie numerate.
      */
     public int bottiglieProducibili() {
-        return kgDisponibili.multiply(BigDecimal.valueOf(1000))
+        int riempibili = kgDisponibili.multiply(BigDecimal.valueOf(1000))
                 .divide(grammiPerBottiglia, 0, RoundingMode.FLOOR)
                 .intValueExact();
+        return Math.min(riempibili, TIRATURA_MASSIMA);
+    }
+
+    /** La stagione dell'edizione (PRIMAVERA, ESTATE, AUTUNNO, INVERNO). */
+    public String stagione() {
+        return stagione;
     }
 
     public List<ConsegnaNelPiano> consegne() {

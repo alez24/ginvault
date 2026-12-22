@@ -16,6 +16,8 @@
 -- Gli eventi PrenotazioneConfermata di questi soci non esistono: Notifiche non
 -- li conosce, e l'avviso della tiratura arriva solo a Giulia.
 --
+-- Lo lancia anche k8s/dati-demo.ps1, sull'edizione d'estate che prepara per Giulia.
+--
 -- Uso (PowerShell, cartella del progetto), con l'id dell'edizione appena creata:
 --   Get-Content docs\demo-storia-giulia-antefatto.sql | kubectl exec -i -n ginvault deploy/edizioni-db -- psql -U edizioni -d edizioni -v ON_ERROR_STOP=1 -v ed=<id>
 -- =============================================================================
@@ -39,8 +41,12 @@ BEGIN
   END IF;
 END $$;
 
+-- Id ricavati dall'edizione e dal numero del socio: lo stesso antefatto sulla
+-- stessa edizione dà sempre gli stessi id (k8s/dati-demo.ps1 confronta due giri),
+-- e lanciato una seconda volta si ferma sulla chiave duplicata invece di
+-- aggiungere altre 111 bottiglie
 CREATE TEMP TABLE antefatto ON COMMIT DROP AS
-SELECT gen_random_uuid() AS id,
+SELECT md5(current_setting('antefatto.ed') || ':socio-' || i)::uuid AS id,
        'antefatto:socio-' || i AS acquirente,
        b AS bottiglie,
        (SELECT bottiglie_numerate FROM edizione WHERE id = current_setting('antefatto.ed')::uuid)
@@ -52,7 +58,7 @@ INSERT INTO prenotazione (id, acquirente, bottiglie, canale, edizione_id, prenot
                           pagamento_richiesto_il, riferimento_pagamento, confermata_il, revisione)
 SELECT id, acquirente, bottiglie, 'SOCI', current_setting('antefatto.ed')::uuid,
        now() - interval '1 hour', now() - interval '45 minutes',
-       45, 'CONFERMATA', 'CARTA_DI_PROVA', gen_random_uuid(),
+       45, 'CONFERMATA', 'CARTA_DI_PROVA', md5(current_setting('antefatto.ed') || ':pagamento-' || acquirente)::uuid,
        now() - interval '59 minutes', 'pi_antefatto_' || replace(acquirente, 'antefatto:', ''),
        now() - interval '59 minutes', 0
 FROM antefatto;

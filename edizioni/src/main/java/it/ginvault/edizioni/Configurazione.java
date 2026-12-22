@@ -3,9 +3,7 @@ package it.ginvault.edizioni;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.List;
 
-import it.ginvault.edizioni.applicazione.MetodiDiPagamento;
 import it.ginvault.edizioni.dominio.Club;
 import it.ginvault.edizioni.dominio.RegoleDiVendita;
 
@@ -39,11 +37,5 @@ public class Configurazione {
                                     @Value("${edizioni.vendita.tempo-per-pagare}") Duration tempoPerPagare) {
         return new RegoleDiVendita(club.durataPrelazione(), club.bottigliePerSocio(), bottigliePerCliente,
                 prezzoSoci, prezzoOnline, tempoPerPagare);
-    }
-
-    /** Le carte di prova del menu (edizioni.vendita.metodi-di-pagamento, separate da virgole). */
-    @Bean
-    MetodiDiPagamento metodiDiPagamento(@Value("${edizioni.vendita.metodi-di-pagamento}") List<String> metodi) {
-        return new MetodiDiPagamento(metodi);
     }
 }

@@ -5,10 +5,12 @@ e il punto esatto in cui siamo arrivati.
 
 ## In breve: dove siamo
 
-- **Tutto è su `main`.** Su GitHub c'è un solo branch, `main`: gli altri
-  (quelli delle PR dalla #1 alla #13) erano già dentro `main` e sono stati
-  cancellati. Si lavora direttamente su `main`, un commit per punto, con i
-  compagni avvisati di non pushare nel frattempo.
+- **`main` più un branch da provare.** Su GitHub ci sono `main` e
+  `miglioramenti-demo`, con la **PR #14 aperta e da non unire** finché
+  l'utente non l'ha provata dal browser. Gli altri branch (quelli delle PR
+  dalla #1 alla #13) erano già dentro `main` e sono stati cancellati. Dopo la
+  sistemazione delle PR #11-#13 si è lavorato direttamente su `main`, un commit
+  per punto, con i compagni avvisati di non pushare nel frattempo.
 - **PR #11, #12 e #13** (Giovanni, 21 e 22 dicembre): il codice allineato a
   quello raccontato nella Project Review 2 e il repository pulito per l'esame
   (vedi [Allineamento alla Project Review 2](#allineamento-alla-project-review-2)).
@@ -32,18 +34,46 @@ e il punto esatto in cui siamo arrivati.
   scelte per l'orale tornati in `k8s/README.md` (`ab65336`), i tag delle
   immagini nuove nei manifest (`2975628`), `DB_PASSWORD` per IntelliJ nella
   guida tecnica (`1b835cb`) e questo file.
+- **Miglioramenti per la demo** (22 dicembre, branch `miglioramenti-demo`,
+  PR #14, vedi [la sezione](#miglioramenti-per-la-demo)): il ruolo attivo
+  «Agisci come…» (`68a256b`); stagione dell'edizione, tracciabilità dei lotti
+  nell'area soci, conferma della maggiore età e tetto di 600 bottiglie
+  producibili (`fd4b634`); lo script dei dati demo (`e80186f`); l'impaginazione
+  di home, area soci, edizione e piano (`fd21adf`); tag, deploy e questo file
+  (`db57562`). Poi le ultime correzioni chieste dall'utente: la conferma della
+  maggiore età per ogni acquisto, anche in prelazione (`8e2ab93`); il cliente
+  in «Agisci come…» per tutti, con la tracciabilità di quello che ha comprato
+  (`13d2634`); id casuali fissi nei dati demo (`bbceda0`); tag, deploy e
+  questo file (l'ultimo commit). Il branch porta anche due commit fatti su `main` e mai
+  pushati: l'errore di Maven su `giacenze-api:0.2.0` nei problemi frequenti
+  (`2db8810`) e il test del 403 sull'`Origin` del WebSocket con un utente
+  loggato (`842a150`).
+- **Pagamento con Stripe e interfaccia** (22 dicembre, branch
+  `pagamento-stripe`, partito da `miglioramenti-demo`, da non unire prima della
+  PR #14; vedi [la sezione](#pagamento-con-stripe-e-interfaccia)): il modulo
+  della carta di Stripe al posto del menu (`4a00999`), la prenotazione in tre
+  passi con ricevuta e annullamento (`c3abb88`), campanella, home per ruolo,
+  tracciabilità illustrata e stagioni (`6f4784c`), poi tag, deploy e documenti.
 - **Da fare a mano, una volta, da chi ha già avviato Compose:** le sei righe
   `<SERVIZIO>_DB_PASSWORD` nel proprio `.env` (README, «Avvio rapido»). Senza,
   `docker compose up` si ferma subito.
-- **Il cluster gira ancora con il codice di prima delle PR #11-#13**
-  (`frontend:0.4`, `gateway:0.3`, `edizioni:0.7`, `ricette:0.2`,
-  `magazzino:0.3`, `produzione:0.4`, `pagamenti:0.1`, `notifiche:0.1`). I
-  manifest puntano già alle immagini nuove (`frontend:0.5`, `gateway:0.4`,
-  `edizioni:0.8`, `ricette:0.3`, `magazzino:0.4`, `produzione:0.5`,
-  `pagamenti:0.2`, `notifiche:0.2`): vanno costruite e applicate come in
-  [«Aggiornare un cluster che gira già»](../k8s/README.md#aggiornare-un-cluster-che-gira-già),
-  con Edizioni, Pagamenti e Notifiche insieme. **Il 22 dicembre Minikube era
-  spento: deploy e prova del pagamento non sono stati fatti.**
+- **Il cluster gira con il codice di `pagamento-stripe` (deploy provato il
+  22 dicembre).** Prima le immagini delle PR #11-#13, applicate come in
+  [«Aggiornare un cluster che gira già»](../k8s/README.md#aggiornare-un-cluster-che-gira-già)
+  (Edizioni, Pagamenti e Notifiche insieme). Poi quelle del branch, l'ultima
+  volta il 22 dicembre sera con `pagamento-stripe`: `edizioni:0.11`,
+  `pagamenti:0.3`, `frontend:0.9`; restano `produzione:0.7`, `gateway:0.6`,
+  `ricette:0.3`, `magazzino:0.4`, `notifiche:0.2`. 19 pod Running, dead letter topic vuoti.
+- **La prova del pagamento è fatta a metà.** La Visa di prova
+  (`CARTA_DI_PROVA`, prenotazione `e38da825`, dal browser dell'utente) è
+  diventata CONFERMATA, con `RichiestaPagamento` e `PagamentoRiuscito` alla
+  versione 2 e niente nei dead letter topic. **La carta rifiutata
+  (`CARTA_DI_PROVA_RIFIUTATA` → ANNULLATA) non è ancora stata provata.**
+- **Sul cluster ci sono solo i dati demo** di `k8s/dati-demo.ps1`, rilanciato
+  il 22 dicembre alle 16:30 con gli id nuovi: le tre storie pronte a partire,
+  la prelazione di Giulia aperta fino al 29 dicembre 2026 alle 16:30. Le
+  prenotazioni di prova di prima sono nei backup (`pg_dump`) in
+  `%USERPROFILE%\ginvault-backup` (l'ultimo è `20261222-163015`).
 - Sul cluster: 19 pod (2 repliche per ricette, produzione, notifiche e
   frontend), con Istio 1.31.4 (istiod, i sidecar nei microservizi e nel
   front-end, mTLS STRICT tra i sidecar, circuit breaker su edizioni → ricette).
@@ -115,6 +145,17 @@ e il punto esatto in cui siamo arrivati.
 | `2975628` | 22 dic | Kubernetes: immagini nuove per il codice delle PR #11-#13 |
 | `1b835cb` | 22 dic | Guida tecnica: `DB_PASSWORD` nella Run configuration di IntelliJ |
 | questo file | 22 dic | Stato dei lavori dopo le PR #11-#13 |
+| `2db8810` | 22 dic | `k8s/README.md`: l'errore di Maven su `giacenze-api:0.2.0` nei problemi frequenti |
+| `842a150` | 22 dic | Gateway: test del 403 sull'`Origin` del WebSocket con un utente loggato |
+| `68a256b` (PR #14) | 22 dic | **Ruolo attivo**: «Agisci come…» nell'intestazione; il gateway tiene il ruolo nella sessione e mette nel JWT solo quello |
+| `fd4b634` (PR #14) | 22 dic | **Funzioni per la demo**: stagione dell'edizione, tracciabilità dei lotti nell'area soci, conferma della maggiore età online, al massimo 600 bottiglie producibili |
+| `e80186f` (PR #14) | 22 dic | **Dati demo**: `k8s/dati-demo.ps1` fa il backup, azzera dati e topic e prepara le tre storie |
+| `fd21adf` (PR #14) | 22 dic | **Estetica**: area soci, edizione e piano usano tutta la larghezza; la home non ripete il menu |
+| `db57562` (PR #14) | 22 dic | Tag delle immagini, deploy e questo file |
+| `8e2ab93` (PR #14) | 22 dic | **Maggiore età**: la conferma serve per ogni acquisto, anche in prelazione |
+| `13d2634` (PR #14) | 22 dic | **Il cliente**: si sceglie da «Agisci come» e vede la tracciabilità di ciò che ha comprato |
+| `bbceda0` (PR #14) | 22 dic | **Dati demo**: id casuali fissi per formulazioni, edizioni ed eventi |
+| ultimo commit (PR #14) | 22 dic | `edizioni:0.10`, `gateway:0.6`, `produzione:0.7`, `frontend:0.8`, deploy, dati demo rilanciati, questo file |
 
 Le PR dalla #1 alla #13 sono unite in `main` con merge commit: quello della
 PR #4 è `3d00b6f`, quello della PR #5 è `7af367a`, quello della PR #6 è
@@ -123,7 +164,8 @@ PR #4 è `3d00b6f`, quello della PR #5 è `7af367a`, quello della PR #6 è
 #10 è `1829968` (14 dicembre), quello della PR #11 è `86033da` (21
 dicembre), quelli della PR #12 e della PR #13 sono `8905dbf` e `2cbf91d` (22
 dicembre). I sei commit sulla presentazione e quelli della sistemazione del 22
-dicembre sono direttamente su `main`, senza PR.
+dicembre sono direttamente su `main`, senza PR. La PR #14
+(`miglioramenti-demo`) è aperta: si unisce dopo la prova dal browser.
 
 ## Allineamento alla Project Review 2
 
@@ -246,10 +288,185 @@ indietro. Un commit per punto, push diretto su `main`.
   della stessa edizione dà 409 e non sovrascrive niente (`@Version` nullo →
   `persist` → vincolo sulla chiave), e Ricette accetta già l'utilizzo ripetuto
   dalla stessa edizione.
-- **Non provato:** il deploy delle immagini nuove e la prova del pagamento
-  (`CARTA_DI_PROVA` → CONFERMATA, `CARTA_DI_PROVA_RIFIUTATA` → ANNULLATA,
-  niente in `pagamenti.dlt` ed `edizioni.dlt`): il 22 dicembre Minikube era
-  spento.
+- **Non provato quel giorno:** il deploy delle immagini nuove e la prova del
+  pagamento (`CARTA_DI_PROVA` → CONFERMATA, `CARTA_DI_PROVA_RIFIUTATA` →
+  ANNULLATA, niente in `pagamenti.dlt` ed `edizioni.dlt`): Minikube era
+  spento. Il deploy è stato fatto più tardi, con Minikube acceso; la prova
+  del pagamento solo per metà (vedi
+  [Miglioramenti per la demo](#miglioramenti-per-la-demo)).
+
+## Miglioramenti per la demo
+
+Richiesta del 22 dicembre, per la demo d'esame del 18 gennaio: cinque passi
+sul branch `miglioramenti-demo`, uno dopo l'altro, un commit per passo solo con
+i test verdi, push del branch e PR #14 **da non unire** finché l'utente non
+l'ha provata dal browser.
+
+### Prima: il deploy delle PR #11-#13 e la prova del pagamento
+
+- Immagini delle PR #11-#13 costruite e applicate come in «Aggiornare un
+  cluster che gira già»: Edizioni, Pagamenti e Notifiche fermati insieme e
+  ripartiti alla versione nuova, poi gli altri due alla volta. 19 pod Running,
+  nessun errore nei log, consumer di nuovo nei loro gruppi, dead letter topic
+  a offset 0 prima e dopo.
+- **Prova del pagamento, metà fatta.** Dal browser dell'utente, la prenotazione
+  `e38da825` con la Visa di prova: `RichiestaPagamento` v2
+  (`"metodo":"CARTA_DI_PROVA"`) in `pagamenti.comandi`, `PagamentoRiuscito` v2
+  (`riferimentoProvider`) in `pagamenti.esiti`, `PrenotazioneConfermata` in
+  `edizioni.eventi`, circa 2 secondi in tutto, dead letter vuoti. La carta
+  rifiutata non è stata provata: con l'account GitHub l'edizione era già al
+  massimo di 6 bottiglie.
+- Senza login non si prova né il pagamento (serve un JWT, e la chiave del
+  gateway sta solo in memoria) né il 403 sull'`Origin` (senza login il gateway
+  risponde 401 prima del filtro). Per il secondo c'è ora un test del gateway
+  intero (`842a150`).
+
+### I cinque passi
+
+| Passo | Commit | Cosa |
+|---|---|---|
+| 1 | `68a256b` | **Ruolo attivo.** Chi ha più ruoli sceglie «Agisci come…» nell'intestazione. `POST /auth/ruolo-attivo`, con il CSRF, accetta solo un ruolo assegnato (403 altrimenti); il ruolo sta nella sessione del gateway e il JWT porta solo quello. Menu e pagine si adeguano, anche nelle altre schede aperte. README: come dare un ruolo a ogni compagno senza leggere il `.env` |
+| 2 | `fd4b634` | **Funzioni.** Stagione scelta alla creazione dell'edizione (in Edizioni e nel piano di Produzione, con la migrazione dei dati che ci sono già); tracciabilità nell'area soci (`GET /api/produzione/tracciabilita/{edizioneId}`: formulazione, lotti con origine ed esito del controllo qualità); conferma della maggiore età per la vendita online, controllata anche da Edizioni (409 `MAGGIORE_ETA_NON_CONFERMATA`); «bottiglie producibili» al massimo 600 |
+| 3 | `e80186f` | **Dati demo.** `k8s/dati-demo.ps1`: chiede di scrivere AZZERA, fa un `pg_dump` di ogni database fuori dal repository, ferma i servizi, svuota tabelle e topic (così i vecchi eventi non ricreano niente), scrive i dati di partenza con id fissi e fa ripartire tutto. Lanciato due volte di fila sul cluster: stessa fotografia dei dati |
+| 4 | `fd21adf` | **Estetica.** Screenshot di tutte le pagine a 1440 e 390 px, prima e dopo, con un backend finto. La home non ripete il menu; area soci, edizione vista dal socio, dettaglio edizione e piano usano lo spazio a destra |
+| 5 | `db57562` | **Chiusura.** Test di tutti i servizi, `frontend:0.7`, deploy, questo file |
+
+### Test
+
+| Servizio | 22 dic, prima (`2cbf91d`) | Dopo il passo 5 |
+|---|---|---|
+| edizioni | 147 | 157 |
+| produzione | 68 | 75 |
+| gateway | 35 | 46 (37 con `842a150`) |
+| ricette | 43 | 43 |
+| magazzino | 64 | 64 |
+| pagamenti | 45, 3 saltati (`StripeVeroTest`) | 45, 3 saltati |
+| notifiche | 20 | 20 |
+| front-end | 106 e la build | 111, la build e `tsc -b` |
+
+Tutti verdi al primo giro, anche i due test di temporizzazione di edizioni e
+magazzino. `frontend:0.7` rifà i test e la build dentro l'immagine.
+
+### Scelte prese durante il lavoro
+
+- **Ruolo attivo:** chi ha più ruoli parte da DISTILLATORE, poi RESP_ACQUISTI,
+  SOCIO, ADMIN, CLIENTE. Ogni account è anche CLIENTE (`13d2634`; prima lo era
+  solo chi non stava in nessun elenco). La scelta vale per la sessione.
+- **Stagione:** se non arriva (eventi vecchi, dati di prima) vale la stagione
+  meteorologica della data di creazione, a Roma. Le migrazioni sono in
+  `migrazioni/*.sql`, partono a ogni avvio e si possono ripetere.
+- **Tracciabilità:** è per edizione; non mostra fornitori né ordini. La
+  vedono SOCIO, DISTILLATORE, RESP_ACQUISTI e ADMIN per ogni edizione, e dal
+  `13d2634` il CLIENTE per quelle di cui ha una prenotazione confermata. Le
+  consegne vecchie con l'origine diversa hanno l'esito «non registrato».
+- **Maggiore età:** all'inizio solo per la vendita online; dal `8e2ab93` per
+  ogni acquisto, anche in prelazione.
+- **Dati demo:** scritti con SQL e outbox, perché senza OAuth lo script non ha
+  un JWT. Marco parte da zero, Elena dal passo 3 (edizione d'autunno annunciata),
+  Giulia dal passo 4 (prelazione aperta, 111 bottiglie già prenotate da 56
+  soci). Lo script vuole `-Conferma` quando non si può rispondere alla domanda.
+- **Estetica:** nessun colore, font o logo nuovo. Le coppie prima/dopo sono
+  fuori dal repository, in `%USERPROFILE%\ginvault-screenshot`.
+
+### Le ultime correzioni (22 dicembre, pomeriggio)
+
+Richiesta dell'utente, sempre sulla PR #14 e senza unirla:
+
+| Commit | Cosa |
+|---|---|
+| `8e2ab93` | **Maggiore età per ogni acquisto.** Edizioni rifiuta ogni prenotazione senza `"maggiorenne": true` (409 `MAGGIORE_ETA_NON_CONFERMATA`), anche quella del socio in prelazione, e registra sempre quando è stata confermata. Il modulo mostra sempre la spunta |
+| `13d2634` | **Il cliente.** Il gateway dà CLIENTE a ogni account, quindi chi ha altri ruoli può sceglierlo da «Agisci come…». Il front-end apre al cliente l'area soci con il nome «Le tue bottiglie»: niente edizioni in prelazione (il motivo `PRELAZIONE`), le regole della vendita online. Produzione legge `PrenotazioneConfermata` da `edizioni.eventi` e tiene chi ha comprato quale edizione (`acquisto_confermato`, con l'id della prenotazione come chiave): `GET /tracciabilita/{edizione}` risponde a un cliente solo con una prenotazione confermata, altrimenti 403 «Tracciabilità riservata» |
+| `bbceda0` | **Id demo realistici.** Formulazioni, edizioni ed eventi dei dati demo hanno UUID v4 casuali e fissi: nella pagina dell'edizione non si legge più «Formulazione n. d1000000» |
+| ultimo commit | Tag, deploy, dati demo rilanciati, questo file |
+
+**La consegna di Elena sull'edizione di Giulia** si fa già, senza modifiche:
+dopo che Giulia ha pagato (bottiglie 112 e 113), Elena in **Acquisti → Nuovo
+ordine** sceglie «Edizione d'estate 2026», non quella d'autunno, ordina 12 kg
+ai Raccoglitori dell'Alta Val Varaita e registra la consegna da 10,8 kg
+conforme. Produzione ricalcola 540, Edizioni porta la tiratura da 600 a 540 e
+Notifiche manda l'avviso a Giulia. `docs/demo-storia-elena.md` e il messaggio
+finale dello script dicono ancora «sull'edizione d'autunno».
+
+| Servizio | Test |
+|---|---|
+| edizioni | 157 |
+| gateway | 47 (un test del login aggiornato: ora i ruoli sono CLIENTE e DISTILLATORE) |
+| produzione | 78 |
+| front-end | 113, `tsc -b`, e i test e la build dentro `frontend:0.8` |
+
+Non toccati, quindi non rilanciati: ricette, magazzino, pagamenti, notifiche.
+Le pagine del cliente sono state guardate con il backend finto (screenshot in
+`%USERPROFILE%\ginvault-screenshot\cliente`). Gli id di fornitori e lotto dei
+campi di Magazzino restano `f0000000-…` e `a0000000-…`: `DatiIniziali` li crea
+solo se mancano, e cambiarli duplicherebbe i dati nei database che ci sono già.
+
+### Non provato
+
+- I flussi dal browser con il login vero: «Agisci come…» (anche Cliente), la
+  stagione nel modulo dell'edizione, la tracciabilità (anche da cliente) e la
+  conferma della maggiore età nell'area soci, le tre storie sui dati demo.
+- La metà della prova del pagamento con la carta rifiutata.
+
+## Pagamento con Stripe e interfaccia
+
+Branch `pagamento-stripe`, da `miglioramenti-demo` (22 dicembre), un commit per
+passo.
+
+| Passo | Commit | Cosa |
+|---|---|---|
+| 1 | `4a00999` | **Pagamento.** Stripe Payment Element, solo carte e senza Link, nello stile del sito. Il browser crea un ConfirmationToken e manda a Edizioni solo quell'id, come `metodoPagamento` opaco. `RichiestaPagamento` v3 e `PagamentoRiuscito` con la carta per la ricevuta; le versioni di prima si leggono ancora. `GET /api/pagamenti/configurazione` dà la chiave pubblicabile. CSP: solo i domini della guida di Stripe |
+| 2 | `c3abb88` | **Tre passi.** Quantità, pagamento, conferma con ricevuta e ritiro. `POST /prenotazioni/{id}/annullamento` prima di pagare; con il pagamento partito risponde 409 `PAGAMENTO_IN_CORSO` |
+| 3 | `6f4784c` | **Interfaccia.** Campanella con i non letti, «Per te, oggi» nella home per ogni ruolo, tracciabilità come sentiero illustrato, colore e disegno per stagione |
+| 4 | questo commit | **Chiusura.** Test, tag, deploy, documenti, demo di Giulia |
+
+### Scelte
+
+- **Doppio clic:** tre difese. Il pulsante si blocca al primo clic; Edizioni
+  blocca la riga dell'edizione e accetta una sola richiesta per prenotazione
+  (409); Pagamenti usa l'id della prenotazione come chiave di idempotenza.
+- **Annullamento contro pagamento:** i due bloccano la stessa riga, quindi ne
+  passa uno solo. Se il pagamento è già partito, decide il suo esito.
+- **3D Secure:** non gestito. Il pagamento parte dal server quando il browser
+  ha già ricevuto il 202, quindi la carta che lo chiede risulta rifiutata, con
+  il motivo. È tra i limiti della [guida tecnica](guida-tecnica.md#limiti-noti).
+- **Il riferimento della carta non si salva** in Edizioni: vale una volta sola.
+- **Un solo WebSocket** per tutto il sito, aperto da socio e da cliente. Resta
+  montato al cambio di ruolo.
+- **Home:** al massimo quattro voci. Un servizio che non risponde lascia vuota
+  la sua parte, da distillatore e da responsabile acquisti.
+- **Trovato con gli screenshot:** la lista dei tre passi usava la classe
+  `.passi` della home, che sul telefono scorreva in orizzontale. Corretto.
+
+### Test e prove
+
+| Servizio | Test |
+|---|---|
+| edizioni | 167 |
+| pagamenti | 61, 6 saltati senza chiave (`StripeVeroTest`) |
+| `StripeVeroTest` con lo Stripe vero, in modalità test | 6 su 6 |
+| notifiche | 20 (codice non cambiato) |
+| front-end | 138, `tsc -b`, e i test e la build dentro `frontend:0.9` |
+
+Gateway, produzione, ricette e magazzino non sono cambiati e non sono stati
+rilanciati.
+
+**Deploy** (22 dicembre, sera): `edizioni:0.11`, `pagamenti:0.3`,
+`frontend:0.9`; gli altri invariati. 19 pod Running, dead letter topic vuoti,
+il vincolo della causa aggiornato dalla migrazione, le 56 prenotazioni
+dell'antefatto al loro posto. Dati demo non rilanciati. Il `pg_dump` di prima è
+in `%USERPROFILE%\ginvault-backup\20261222-190937-prima-pagamento-stripe`.
+
+**Manca sul cluster `STRIPE_PUBLISHABLE_KEY`:** finché non è nel `.env` e non si
+rilancia `.\k8s\crea-secret.ps1` (poi `kubectl rollout restart
+deployment/pagamenti -n ginvault`), si prenota ma non si paga.
+
+### Non provato
+
+- Dal browser con il login: il modulo di Stripe con le due carte, la ricevuta,
+  l'annullamento, la campanella e la home con i dati veri.
+- Gli screenshot (prima e dopo, 1440 e 390 px) hanno i dati di un backend finto
+  e il modulo di Stripe non configurato: sono in
+  `%USERPROFILE%\ginvault-screenshot\passo3-interfaccia`.
 
 ## Istio e circuit breaker
 
@@ -1869,7 +2086,10 @@ c'erano già. Il dettaglio è in
 - Nei commit e nelle PR nessuna riga "Co-Authored-By: Claude".
 - Messaggi di commit in italiano, che dicono cosa cambia.
 - **Dal 22 dicembre c'è solo `main`:** un commit per punto e push diretto su
-  `main`, con i compagni avvisati di non pushare nel frattempo. Se `git pull`
+  `main`, con i compagni avvisati di non pushare nel frattempo. Per i
+  miglioramenti della demo l'utente ha chiesto invece un branch
+  (`miglioramenti-demo`), un commit per passo e una PR da non unire prima
+  della sua prova dal browser. Se `git pull`
   trova commit nuovi di qualcun altro, ci si ferma e lo si dice prima di
   andare avanti. (Fino alla PR #13 si lavorava su un branch, con una PR
   aperta con la GitHub CLI, `gh`, login `alez24`, e unita con merge commit.)
@@ -1937,9 +2157,11 @@ kubectl get pods -n ginvault
 kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group produzione
 kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group edizioni
 kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group notifiche
-# Le immagini che girano (dopo le PR #11-#13: edizioni 0.8, pagamenti 0.2, ...)
+# Le immagini che girano
 kubectl get deploy -n ginvault -o custom-columns='NOME:.metadata.name,IMMAGINE:.spec.template.spec.containers[0].image'
 kubectl logs -n ginvault -l app.kubernetes.io/name=produzione -c produzione --prefix --tail=20   # i due pod
+# Dati demo da capo (backup in %USERPROFILE%\ginvault-backup, poi chiede di scrivere AZZERA)
+.\k8s\dati-demo.ps1
 ```
 
 Per vedere il frontend su Minikube serve `minikube tunnel`, aperto in un
@@ -1950,10 +2172,13 @@ PowerShell come amministratore, con Compose spento.
 Il codice è finito: tutti i passi del piano, i quattro plus e l'allineamento
 alla Project Review 2 (vedi sopra). Resta il lavoro «da esame»:
 
-- **il cluster con le immagini nuove**: costruirle, applicarle come in
-  [«Aggiornare un cluster che gira già»](../k8s/README.md#aggiornare-un-cluster-che-gira-già)
-  e provare il pagamento (`CARTA_DI_PROVA` → CONFERMATA,
-  `CARTA_DI_PROVA_RIFIUTATA` → ANNULLATA, niente nei dead letter topic);
+- **la PR #14**: provarla dal browser sul cluster (vedi
+  [Miglioramenti per la demo](#miglioramenti-per-la-demo)), poi unirla;
+- **il branch `pagamento-stripe`**: provarlo dal browser (vedi
+  [Pagamento con Stripe e interfaccia](#pagamento-con-stripe-e-interfaccia)),
+  poi la PR, dopo la #14;
+- **la carta rifiutata**: una prenotazione pagata con `4000 0000 0000 0002`
+  deve diventare ANNULLATA, senza niente nei dead letter topic;
 
 - **la presentazione finale** (sezione 6 del piano), in `presentazione/`:
   obiettivi, le tre storie, DDD strategico, l'architettura con la legenda

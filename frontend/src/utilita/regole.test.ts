@@ -17,6 +17,7 @@ function edizione(modifiche: Partial<Edizione> = {}): Edizione {
     id: 'e1',
     formulazione: { id: 'f1', versione: 2 },
     botanicaDiStagione: 'lavanda',
+    stagione: 'ESTATE',
     grammiPerBottiglia: 20,
     botanicaDisponibileKg: 12,
     origineBotanica: 'Alta Val Varaita (Alpi Cozie)',

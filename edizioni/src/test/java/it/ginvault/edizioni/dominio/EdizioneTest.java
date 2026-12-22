@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.UUID;
@@ -63,6 +64,32 @@ class EdizioneTest {
             assertThat(evento.tiratura()).isEqualTo(600);
             assertThat(evento.quote()).isEqualTo(QUOTE_600);
         });
+    }
+
+    @Test
+    void laStagioneLaSceglieIlDistillatoreEArrivaNellEvento() {
+        Edizione estiva = Edizione.nuova(scelta(2, "20"), 2, new BigDecimal("12"), ORIGINE, QUOTE_600, PRELAZIONE,
+                Stagione.ESTATE);
+
+        assertThat(estiva.stagione()).isEqualTo(Stagione.ESTATE);
+        assertThat(estiva.eventi()).singleElement().isInstanceOfSatisfying(EdizioneCreata.class,
+                evento -> assertThat(evento.stagione()).isEqualTo(Stagione.ESTATE));
+    }
+
+    @Test
+    void senzaSceltaVaLaStagioneDellAnnuncio() {
+        Edizione edizione = Edizione.nuova(scelta(2, "20"), 2, new BigDecimal("12"), ORIGINE, QUOTE_600, PRELAZIONE);
+
+        assertThat(edizione.stagione()).isEqualTo(Stagione.di(edizione.creataIl()));
+    }
+
+    @Test
+    void leStagioniSonoQuelleMeteorologicheARoma() {
+        assertThat(Stagione.di(Instant.parse("2026-02-28T22:59:00Z"))).isEqualTo(Stagione.INVERNO);
+        assertThat(Stagione.di(Instant.parse("2026-02-28T23:00:00Z"))).isEqualTo(Stagione.PRIMAVERA); // 1 marzo a Roma
+        assertThat(Stagione.di(Instant.parse("2026-07-08T08:00:00Z"))).isEqualTo(Stagione.ESTATE);
+        assertThat(Stagione.di(Instant.parse("2026-11-06T22:24:00Z"))).isEqualTo(Stagione.AUTUNNO);
+        assertThat(Stagione.di(Instant.parse("2026-12-14T22:10:00Z"))).isEqualTo(Stagione.INVERNO);
     }
 
     @Test

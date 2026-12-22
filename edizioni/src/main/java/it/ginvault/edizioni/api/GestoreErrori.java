@@ -3,8 +3,8 @@ package it.ginvault.edizioni.api;
 import java.util.List;
 
 import it.ginvault.edizioni.applicazione.EdizioneNonTrovata;
-import it.ginvault.edizioni.applicazione.MetodoNonAccettato;
 import it.ginvault.edizioni.applicazione.PrenotazioneNonTrovata;
+import it.ginvault.edizioni.dominio.AnnullamentoNonPossibile;
 import it.ginvault.edizioni.dominio.CatalogoRicetteNonDisponibile;
 import it.ginvault.edizioni.dominio.EdizioneNonValida;
 import it.ginvault.edizioni.dominio.FormulazioneGiaUsata;
@@ -37,11 +37,12 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  *   FormulazioneGiaUsata             -> 409 (una formulazione usata non si riusa)
  *   TiraturaNonRiducibile            -> 409 (toccherebbe SOCI o le prenotate, con la spiegazione)
  *   QuotaEsaurita                    -> 409 (bottiglie libere insufficienti nel canale), motivo QUOTA_ESAURITA
- *   PrenotazioneNonPossibile         -> 409, motivo PRELAZIONE_DEI_SOCI o LIMITE_PER_PERSONA
+ *   PrenotazioneNonPossibile         -> 409, motivo PRELAZIONE_DEI_SOCI, LIMITE_PER_PERSONA
+ *                                       o MAGGIORE_ETA_NON_CONFERMATA
  *   PagamentoNonPossibile            -> 409, motivo PAGAMENTO_GIA_RICHIESTO, PRENOTAZIONE_SCADUTA
  *                                       o PRENOTAZIONE_CHIUSA
+ *   AnnullamentoNonPossibile         -> 409, motivo PAGAMENTO_IN_CORSO o PRENOTAZIONE_CHIUSA
  *   modifica concorrente (blocco ottim.)-> 409
- *   MetodoNonAccettato               -> 400, con metodiAccettati (le carte del menu)
  *   FormulazioneNonUtilizzabile      -> 422 (inesistente, non scelta, versione sbagliata)
  *   EdizioneNonValida                -> 422 (regole dell'edizione)
  *   CatalogoRicetteNonDisponibile    -> 503 + Retry-After (Ricette spento o lento)
@@ -92,18 +93,17 @@ class GestoreErrori extends ResponseEntityExceptionHandler {
         return problema;
     }
 
-    @ExceptionHandler(PagamentoNonPossibile.class)
-    ProblemDetail pagamentoNonPossibile(PagamentoNonPossibile errore) {
-        ProblemDetail problema = problema(HttpStatus.CONFLICT, "Pagamento non possibile", errore.getMessage());
+    @ExceptionHandler(AnnullamentoNonPossibile.class)
+    ProblemDetail annullamentoNonPossibile(AnnullamentoNonPossibile errore) {
+        ProblemDetail problema = problema(HttpStatus.CONFLICT, "Annullamento non possibile", errore.getMessage());
         problema.setProperty("motivo", errore.motivo().name());
         return problema;
     }
 
-    @ExceptionHandler(MetodoNonAccettato.class)
-    ProblemDetail metodoNonAccettato(MetodoNonAccettato errore) {
-        ProblemDetail problema = problema(HttpStatus.BAD_REQUEST, "Metodo di pagamento non accettato",
-                errore.getMessage());
-        problema.setProperty("metodiAccettati", errore.accettati());
+    @ExceptionHandler(PagamentoNonPossibile.class)
+    ProblemDetail pagamentoNonPossibile(PagamentoNonPossibile errore) {
+        ProblemDetail problema = problema(HttpStatus.CONFLICT, "Pagamento non possibile", errore.getMessage());
+        problema.setProperty("motivo", errore.motivo().name());
         return problema;
     }
 

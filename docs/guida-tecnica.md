@@ -151,15 +151,23 @@ Serve anche un **file `.env`**. Senza, **ogni** comando `docker compose` (anche
    RUOLI_SOCIO=google:mario.rossi@gmail.com
    RUOLI_ADMIN=github:mrossi,google:mario.rossi@gmail.com
    ```
-   Un utente può avere più ruoli; chi non è in nessun elenco è **CLIENTE**. I
+   Un utente può avere più ruoli, e ogni account è anche **CLIENTE** (chi non
+   è in nessun elenco è solo cliente). I
    ruoli si leggono al login: dopo una modifica riavvia il gateway
-   (`docker compose up -d gateway`) e rifai il login.
+   (`docker compose up -d gateway`) e rifai il login. Con più ruoli si agisce
+   con uno alla volta, il **ruolo attivo**: lo si sceglie da «Agisci come» nel
+   front-end (`POST /auth/ruolo-attivo`, con il token CSRF), il gateway lo tiene
+   nella sessione e accetta solo ruoli assegnati (altrimenti 403), e nel JWT per
+   i servizi mette solo quello. All'accesso vale il primo tra DISTILLATORE,
+   RESP_ACQUISTI, SOCIO, ADMIN, CLIENTE. Da cliente l'area soci si chiama «Le
+   tue bottiglie»: niente edizioni in prelazione, e la tracciabilità solo delle
+   edizioni di cui ha una prenotazione confermata.
 5. **Password dei database:** una per ogni `<SERVIZIO>_DB_PASSWORD` (per esempio
    `openssl rand -base64 18`). Le ricevono il container Postgres e il suo
    servizio. Postgres le legge solo quando crea il volume: con volumi creati
    prima di queste variabili la password è il nome del servizio (`edizioni`,
    `ricette`, ...). O scrivi quella, o riparti da zero con `docker compose down -v`.
-6. **Stripe:** `STRIPE_SECRET_KEY`, vedi [Pagamenti](#prenotazioni-pagamenti-e-notifiche-storia-di-giulia).
+6. **Stripe:** `STRIPE_SECRET_KEY` e `STRIPE_PUBLISHABLE_KEY`, vedi [Pagamenti](#prenotazioni-pagamenti-e-notifiche-storia-di-giulia).
 
 ## Avvio
 
@@ -498,7 +506,8 @@ flowchart LR
 | Endpoint | Ruolo | Cosa fa |
 |---|---|---|
 | `GET /piani`, `GET /piani?edizione={id}` | DISTILLATORE, RESP_ACQUISTI, ADMIN | i piani, dal più recente (o quello di un'edizione) |
-| `GET /piani/{id}` | DISTILLATORE, RESP_ACQUISTI, ADMIN | un piano: kg previsti, disponibili e mancanti, `bottiglieProducibili`, le consegne con i kg utilizzabili e il motivo, i lotti integrati |
+| `GET /piani/{id}` | DISTILLATORE, RESP_ACQUISTI, ADMIN | un piano: stagione, kg previsti, disponibili e mancanti, `bottiglieProducibili` (mai oltre 600, come la tiratura), le consegne con i kg utilizzabili, l'`esitoQualita` e il motivo, i lotti integrati |
+| `GET /tracciabilita/{edizioneId}` | SOCIO, DISTILLATORE, RESP_ACQUISTI, ADMIN; CLIENTE solo con una prenotazione confermata dell'edizione | per l'area soci: formulazione (id e versione), stagione, origine richiesta e i lotti della botanica con origine, kg, `esitoQualita` (`CONFORME`, `NON_CONFORME`), `usato` e `provenienza` (`CONSEGNA` o `INTEGRAZIONE`). Niente ordini né fornitori. 404 se l'edizione non ha ancora un piano; 403 «Tracciabilità riservata» a un cliente senza prenotazione confermata. Chi ha comprato, Produzione lo sa da `PrenotazioneConfermata` (tabella `acquisto_confermato`) |
 | `GET /piani/{id}/lotti` | DISTILLATORE, RESP_ACQUISTI, ADMIN | i lotti della botanica in magazzino (gRPC `Disponibilita`), con `stessaOrigine`, senza quelli arrivati con le consegne del piano |
 | `POST /piani/{id}/integrazioni` | DISTILLATORE, ADMIN | `{"lottoId", "kg"}`: integra un lotto proposto da Elena. 201, oppure 409 con il motivo (`ORIGINE_DIVERSA`: "origine diversa: l'edizione deve restare fedele alla sua origine"), 503 se il magazzino non risponde in 2 secondi |
 
@@ -608,10 +617,11 @@ Endpoint di Edizioni (dal gateway: `/api/edizioni/...`):
 
 | Endpoint | Ruolo | Cosa fa |
 |---|---|---|
-| `GET /regole-di-vendita` | tutti | prezzi (45 € in prelazione, 52 € online), bottiglie per persona (2 e 6), 15 minuti per pagare, le carte di prova |
-| `POST /edizioni/{id}/prenotazioni` | SOCIO, CLIENTE | `{"bottiglie": 2}`: 201, da pagare entro 15 minuti; 409 con `motivo` (`PRELAZIONE_DEI_SOCI`, `LIMITE_PER_PERSONA`, `QUOTA_ESAURITA`) |
+| `GET /regole-di-vendita` | tutti | prezzi (45 € in prelazione, 52 € online), bottiglie per persona (2 e 6), 15 minuti per pagare |
+| `POST /edizioni/{id}/prenotazioni` | SOCIO, CLIENTE | `{"bottiglie": 2, "maggiorenne": true}`: 201, da pagare entro 15 minuti; 409 con `motivo` (`PRELAZIONE_DEI_SOCI`, `LIMITE_PER_PERSONA`, `QUOTA_ESAURITA`, `MAGGIORE_ETA_NON_CONFERMATA`). La conferma dell'età serve per ogni acquisto, anche in prelazione |
 | `GET /prenotazioni`, `GET /prenotazioni/{id}` | SOCIO, CLIENTE | solo le proprie (404 per quelle degli altri), con pagamento, numeri di bottiglia, annullamento e rimborso |
-| `POST /prenotazioni/{id}/pagamento` | SOCIO, CLIENTE | `{"metodo": "CARTA_DI_PROVA"}` o `CARTA_DI_PROVA_RIFIUTATA`: 202; 400 per una carta fuori dal menu; 409 `PAGAMENTO_GIA_RICHIESTO`, `PRENOTAZIONE_SCADUTA`, `PRENOTAZIONE_CHIUSA` |
+| `POST /prenotazioni/{id}/annullamento` | SOCIO, CLIENTE | annulla prima di pagare (causa `RINUNCIA`) e libera le bottiglie; 409 `PAGAMENTO_IN_CORSO` se il pagamento è già partito, `PRENOTAZIONE_CHIUSA` se è confermata o annullata |
+| `POST /prenotazioni/{id}/pagamento` | SOCIO, CLIENTE | `{"metodoPagamento": "ctoken_..."}`, il riferimento dato dal modulo di Stripe nel browser, per Edizioni una stringa opaca: 202; 400 se manca; 409 `PAGAMENTO_GIA_RICHIESTO`, `PRENOTAZIONE_SCADUTA`, `PRENOTAZIONE_CHIUSA` |
 | `POST /edizioni/{id}/vendita` | DISTILLATORE | chiude la prelazione prima dei 7 giorni |
 
 **Edizioni**
@@ -637,6 +647,10 @@ Endpoint di Edizioni (dal gateway: `/api/edizioni/...`):
   test, *Sviluppatori* → *Chiavi API*). Una chiave live fa fallire l'avvio;
   senza chiave il servizio parte con un WARN e i comandi finiscono in
   `pagamenti.dlt`.
+- `GET /api/pagamenti/configurazione` dà al browser la chiave pubblicabile
+  (`STRIPE_PUBLISHABLE_KEY`, `pk_test_...`), pubblica per natura: serve al
+  modulo della carta. Il modulo crea un ConfirmationToken, e Pagamenti crea e
+  conferma il PaymentIntent con quello.
 
 **Notifiche** (NestJS, `notifiche-db`)
 
@@ -820,7 +834,8 @@ docker compose exec gateway sh -c "wget -S -qO /dev/null http://edizioni:8081/me
 | Limite | Dettaglio |
 |---|---|
 | Sessione e chiave RSA del gateway in memoria | se il gateway si riavvia bisogna rifare il login. Con più repliche del gateway la sessione andrà su Redis e tutte le repliche dovranno firmare con la stessa chiave, letta da un segreto condiviso |
-| Stripe solo in modalità test | due carte di prova scelte da un menu e pagamento confermato dal server: niente Stripe Elements né 3D Secure nel browser. Una carta che chiede il 3D Secure risulta rifiutata (`AUTENTICAZIONE_RICHIESTA`) |
+| Stripe solo in modalità test | il modulo accetta solo carte (niente Link né wallet), e il pagamento lo conferma il server |
+| Niente 3D Secure | il pagamento parte dal server dopo che il browser ha già risposto (202), quindi la verifica della banca non si può mostrare. Una carta che la chiede (es. `4000 0025 0000 3155`) non viene addebitata: la prenotazione si annulla con un messaggio che lo spiega (`AUTENTICAZIONE_RICHIESTA`). Con carte europee vere sarebbe un limite serio |
 | Avviso della tiratura | va solo a chi ha bottiglie confermate, non a chi ha una prenotazione ancora da pagare |
 | Aumento di tiratura tutto su ONLINE | scelta provvisoria, da discutere (vedi [tiratura](#edizione-tiratura-quote-e-ricalcolo)) |
 | Outbox (magazzino, edizioni, produzione, pagamenti) ed eventi elaborati | le righe pubblicate restano in `outbox`, e quelle di `evento_elaborato` in Produzione: andranno cancellate dopo qualche giorno (Kafka tiene i messaggi 7) con un job periodico. Un evento che non può partire mai (per esempio un topic che non esiste) blocca quelli dopo di lui, per non cambiarne l'ordine: si vede da `tentativi` e `ultimo_errore` |

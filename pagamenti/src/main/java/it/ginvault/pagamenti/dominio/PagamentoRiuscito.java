@@ -10,8 +10,9 @@ import java.util.UUID;
  * bottiglia (passo 3).
  *
  * @param riferimentoStripe l'id del PaymentIntent (pi_...), da cercare nella dashboard di Stripe
+ * @param carta             la carta usata, per la ricevuta ("Visa •••• 4242"); può mancare
  */
 public record PagamentoRiuscito(UUID pagamentoId, UUID prenotazioneId, UUID edizioneId, String acquirente,
-                                long importoCentesimi, String valuta, String riferimentoStripe,
+                                long importoCentesimi, String valuta, String riferimentoStripe, String carta,
                                 Instant occorsoIl) {
 }

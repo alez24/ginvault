@@ -13,7 +13,9 @@ import {
 } from '../../api/produzione';
 import { MisuraKg } from '../../componenti/Acquisti';
 import { Avviso } from '../../componenti/Avviso';
+import { Bottiglia, Cartellino } from '../../componenti/Bottiglia';
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
+import { classeStagione } from '../../componenti/Stagione';
 import { Indicatori, TestataPagina } from '../../componenti/TestataPagina';
 import { PAGINE } from '../../navigazione';
 import { bottiglie, ilGiorno, kg, maiuscola, numero, perCampo } from '../../utilita/numeri';
@@ -53,11 +55,19 @@ export function DettaglioPiano() {
   const titolo = edizioneDelPiano(piano);
 
   return (
-    <section className="pagina">
+    <section className={`pagina ${classeStagione(piano.stagione)}`}>
       <title>{`Piano, ${titolo} · GinVault`}</title>
       <TestataPagina
         ritorno={{ a: PAGINE.piani.percorso, testo: 'Tutti i piani' }}
         titolo={titolo}
+        figura={
+          // La bottiglia con il cartellino, come nella pagina dell'edizione: quante se ne possono fare ora
+          <figure className="etichetta-edizione">
+            <span className="etichetta-edizione__alone" aria-hidden="true" />
+            <Bottiglia sizes="(min-width: 48rem) 7rem, 5.5rem" />
+            <Cartellino edizione={titolo} sotto={`${bottiglie(piano.bottiglieProducibili)} producibili`} />
+          </figure>
+        }
         attacco={
           <>
             Il piano di produzione: {kg(piano.kgPrevisti)} di {piano.botanica} da «{piano.origineRichiesta}»,{' '}
@@ -91,7 +101,7 @@ export function DettaglioPiano() {
             <Consegne piano={piano} />
             {piano.integrazioni.length > 0 && <Integrazioni piano={piano} />}
           </div>
-          <aside>
+          <aside className="a-lato-fisso">
             <ModuloIntegrazione
               key={piano.aggiornatoIl}
               piano={piano}

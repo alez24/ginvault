@@ -323,6 +323,37 @@ strong {
   font-weight: 600;
 }
 
+/* "Agisci come…": il ruolo attivo, per chi ne ha più di uno */
+.menu__ruolo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--testo-2);
+  font-size: 0.9rem;
+}
+
+.menu__ruolo select {
+  padding: 0.3rem 1.8rem 0.3rem 0.6rem;
+  border: 1px solid var(--bordo-campo);
+  border-radius: var(--raggio);
+  background: var(--bianco);
+  color: var(--inchiostro);
+  font: inherit;
+  font-weight: 500;
+}
+
+.menu__ruolo select:focus-visible {
+  outline: 2px solid var(--ottone);
+  outline-offset: 2px;
+}
+
+.ruolo__attivo {
+  color: var(--ottone-scuro);
+  font-family: var(--font-testo);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
 @media (min-width: 56rem) {
   .intestazione__interruttore {
     display: none;
@@ -1575,4 +1606,371 @@ strong {
     transform: none;
     transition: none;
   }
+}
+
+/* ---- Le stagioni: il colore e il disegno di ogni edizione ----
+ * --stagione è la tinta (aloni, fasce, cartellini), --stagione-scura il tratto
+ * e il testo: almeno 5:1 sulla neve e sull'avorio. Le classi le dà
+ * classeStagione() (componenti/Stagione.tsx). */
+.stagione--primavera {
+  --stagione: #c9dba0; /* germogli */
+  --stagione-scura: #4f6b2a;
+}
+
+.stagione--estate {
+  --stagione: var(--lavanda);
+  --stagione-scura: #5b4a9e;
+}
+
+.stagione--autunno {
+  --stagione: #e5b98a; /* foglie di larice */
+  --stagione-scura: #8a4f1f;
+}
+
+.stagione--inverno {
+  --stagione: var(--cielo);
+  --stagione-scura: #3d6280;
+}
+
+.stagione--nessuna {
+  --stagione: var(--salvia);
+  --stagione-scura: var(--salvia-scura);
+}
+
+.stagione-disegno {
+  display: block;
+  overflow: visible;
+}
+
+.stagione-disegno__tratto,
+.stagione-disegno__pieno,
+.stagione-disegno__fiore {
+  stroke: var(--stagione-scura, var(--salvia-scura));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.stagione-disegno__tratto {
+  fill: none;
+  stroke-width: 1.5px;
+}
+
+.stagione-disegno__pieno {
+  fill: color-mix(in srgb, var(--stagione, var(--salvia)) 72%, var(--bianco));
+  stroke-width: 1.2px;
+}
+
+.stagione-disegno__fiore {
+  fill: var(--stagione, var(--salvia));
+  stroke-width: 0.8px;
+}
+
+.stagione-disegno__cuore {
+  fill: var(--stagione-scura, var(--salvia-scura));
+}
+
+.etichetta-stagione {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.7rem 0.15rem 0.3rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--stagione) 30%, var(--bianco));
+  color: var(--stagione-scura);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.6;
+}
+
+.etichetta-stagione__disegno {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.etichetta-stagione__disegno .stagione-disegno__tratto,
+.etichetta-stagione__disegno .stagione-disegno__pieno {
+  stroke-width: 1px;
+}
+
+/* ---- La campanella degli avvisi (da socio o da cliente) ----
+ * Sul telefono sta accanto a «Menu», sul computer dopo il menu. */
+/* Sul telefono la tendina si appoggia a tutta la barra: accanto a «Menu» uscirebbe dallo schermo */
+.campanella {
+  margin-left: auto;
+}
+
+.campanella__pulsante {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--abete);
+  cursor: pointer;
+  transition: background-color 0.25s var(--dolce);
+}
+
+.campanella__pulsante:hover,
+.campanella__pulsante[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--abete) 8%, transparent);
+}
+
+.campanella__disegno {
+  width: 1.45rem;
+  height: 1.45rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.campanella__pulsante--nuovi .campanella__disegno {
+  transform-origin: 50% 15%;
+  animation: campanella-suona 1.2s var(--dolce) 1;
+}
+
+@keyframes campanella-suona {
+  20% { transform: rotate(12deg); }
+  45% { transform: rotate(-9deg); }
+  70% { transform: rotate(5deg); }
+  100% { transform: rotate(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .campanella__pulsante--nuovi .campanella__disegno {
+    animation: none;
+  }
+}
+
+.campanella__bollino {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.1rem;
+  display: grid;
+  place-items: center;
+  min-width: 1.2rem;
+  height: 1.2rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--ottone-scuro);
+  box-shadow: 0 0 0 2px var(--neve);
+  color: var(--bianco);
+  font: 700 0.7rem/1 var(--font-testo);
+  font-variant-numeric: tabular-nums;
+}
+
+.campanella__tendina {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 1rem;
+  z-index: 30;
+  width: min(23rem, calc(100vw - 2rem));
+  padding: 1rem 1.1rem 0.9rem;
+  border: 1px solid var(--filetto);
+  border-radius: var(--raggio-scheda);
+  background: var(--bianco);
+  box-shadow: var(--ombra-alta);
+}
+
+.campanella__testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.campanella__titolo {
+  margin: 0;
+  font-family: var(--font-titoli);
+  font-size: 1.3rem;
+}
+
+.campanella__elenco {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.campanella__avviso {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.65rem 0 0.65rem 0.9rem;
+  border-top: 1px solid var(--filetto);
+}
+
+.campanella__avviso--nuovo {
+  position: relative;
+}
+
+/* Il pallino degli avvisi da leggere */
+.campanella__avviso--nuovo::before {
+  position: absolute;
+  top: 1.05rem;
+  left: 0;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--ottone);
+  content: '';
+}
+
+.campanella__avviso-titolo {
+  font-weight: 600;
+}
+
+.campanella__avviso-testo {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--testo-2);
+  font-size: 0.9rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.campanella__avviso-quando {
+  color: var(--testo-2);
+  font-size: 0.78rem;
+}
+
+.campanella__vuota,
+.campanella__nota {
+  margin: 0 0 0.6rem;
+  color: var(--testo-2);
+  font-size: 0.9rem;
+}
+
+.campanella__tutti {
+  display: inline-block;
+  margin-top: 0.4rem;
+  font-size: 0.92rem;
+}
+
+@media (min-width: 56rem) {
+  .menu {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .campanella {
+    position: relative;
+    order: 2;
+    margin-left: -0.5rem;
+  }
+
+  .campanella__tendina {
+    right: 0;
+  }
+}
+
+/* ---- La home per ruolo: «Per te, oggi» ---- */
+.per-te {
+  padding-block: clamp(2.5rem, 6vw, 4rem) clamp(1rem, 3vw, 2rem);
+}
+
+.per-te__testa {
+  margin-bottom: 1.5rem;
+}
+
+.per-te__ruolo {
+  margin: 0 0 0.2rem;
+  color: var(--ottone-scuro);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.per-te__testa h2 {
+  margin: 0;
+}
+
+.per-te__elenco {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 40rem) {
+  .per-te__elenco {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .per-te__elenco {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.per-te__cosa {
+  display: flex;
+}
+
+.per-te__corpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 1.15rem 1.25rem 1.2rem;
+  border: 1px solid var(--filetto);
+  border-top: 3px solid var(--salvia-scura);
+  border-radius: var(--raggio-scheda);
+  background: var(--bianco);
+  box-shadow: var(--ombra);
+}
+
+.per-te__cosa--da-fare .per-te__corpo {
+  border-top-color: var(--ottone);
+}
+
+.per-te__tono {
+  margin: 0 0 0.35rem;
+  color: var(--testo-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.per-te__cosa--da-fare .per-te__tono {
+  color: var(--ottone-scuro);
+}
+
+.per-te__titolo {
+  margin: 0 0 0.4rem;
+  font-size: 1.35rem;
+}
+
+.per-te__testo {
+  flex: 1;
+  margin: 0 0 0.9rem;
+  color: var(--testo-2);
+  font-size: 0.95rem;
+}
+
+.per-te__collegamento {
+  align-self: flex-start;
+  font-weight: 600;
+}
+
+.per-te__collegamento::after {
+  margin-left: 0.35em;
+  content: '›';
+}
+
+.per-te__vuoto {
+  max-width: var(--larghezza-testo);
+  color: var(--testo-2);
 }

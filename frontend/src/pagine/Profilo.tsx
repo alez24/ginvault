@@ -36,13 +36,23 @@ export function Profilo() {
             {utente.ruoli.map((ruolo) => {
               const noto = ruolo in RUOLI ? RUOLI[ruolo as Ruolo] : undefined;
               return (
-                <li key={ruolo} className="scheda ruolo">
-                  <h3 className="ruolo__nome">{noto?.nome ?? ruolo}</h3>
+                <li key={ruolo} className={ruolo === utente.ruoloAttivo ? 'scheda ruolo ruolo--attivo' : 'scheda ruolo'}>
+                  <h3 className="ruolo__nome">
+                    {noto?.nome ?? ruolo}
+                    {ruolo === utente.ruoloAttivo && utente.ruoli.length > 1 && (
+                      <span className="ruolo__attivo"> · stai agendo con questo ruolo</span>
+                    )}
+                  </h3>
                   {noto && <p>{noto.descrizione}</p>}
                 </li>
               );
             })}
           </ul>
+          {utente.ruoli.length > 1 && (
+            <p className="nota">
+              Agisci con un ruolo alla volta: lo scegli da «Agisci come» in alto. I servizi ricevono solo quello.
+            </p>
+          )}
           <p className="nota">
             Questi dati li fornisce il gateway (<code>GET /auth/me</code>) leggendo la tua sessione. Il browser non
             riceve mai il JWT con cui il gateway parla ai servizi.

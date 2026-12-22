@@ -33,6 +33,18 @@ spring:
       # Elenco delle edizioni: le quote si caricano a blocchi di 50 edizioni
       # invece che con una query per edizione (il problema "N+1").
       hibernate.default_batch_fetch_size: 50
+    # Gli script di spring.sql.init partono DOPO che Hibernate ha aggiornato lo schema
+    defer-datasource-initialization: true
+
+  # Migrazioni (lo schema lo aggiorna Hibernate): script che si possono
+  # ripetere, eseguiti a ogni avvio. La stagione delle edizioni nate prima che
+  # si scegliesse (migrazioni/stagione-edizioni.sql) e il vincolo della causa
+  # di annullamento con RINUNCIA, che Hibernate non aggiorna da solo
+  # (migrazioni/causa-annullamento.sql).
+  sql:
+    init:
+      mode: always
+      data-locations: classpath:migrazioni/stagione-edizioni.sql,classpath:migrazioni/causa-annullamento.sql
 
   # Kafka:
   #  - PUBBLICARE: EdizioneCreata, TiraturaRidotta, TiraturaAumentata,
@@ -138,11 +150,6 @@ edizioni:
     # (ScadenzaPrenotazioni), e quante al massimo per giro
     controllo-scadenze-ms: 30000
     scadenze-per-giro: 100
-    # Le carte del menu, separate da virgole, nel linguaggio di GinVault (i
-    # valori di MetodoDiPagamento di Pagamenti, docs/eventi.md): la prima
-    # riesce, la seconda è rifiutata dalla banca. Come si chiamano in Stripe
-    # lo sa solo Pagamenti.
-    metodi-di-pagamento: CARTA_DI_PROVA,CARTA_DI_PROVA_RIFIUTATA
   consumer:
     # Messaggio non elaborato (es. database occupato): nuovi tentativi dopo 1,
     # 2, 4 e 8 secondi, poi il messaggio va in edizioni.dlt (ConfigurazioneKafka)

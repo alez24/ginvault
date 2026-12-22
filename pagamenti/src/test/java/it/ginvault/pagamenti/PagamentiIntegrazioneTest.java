@@ -199,6 +199,52 @@ class PagamentiIntegrazioneTest {
     }
 
     @Test
+    void conLaCartaDelModuloSiPagaConIlTokenEDallEsitoNonEsconoNeIlTokenNeStripe() throws Exception {
+        UUID prenotazione = UUID.randomUUID();
+        UUID edizione = UUID.randomUUID();
+        STRIPE.stubFor(post(urlEqualTo("/v1/payment_intents"))
+                .withFormParam("metadata[prenotazioneId]", equalTo(prenotazione.toString()))
+                .withFormParam("confirmation_token", equalTo("ctoken_1QxGiulia"))
+                .willReturn(okJson("""
+                        {"id": "pi_modulo", "object": "payment_intent", "status": "succeeded", "amount": 9000,
+                         "currency": "eur", "payment_method": {"id": "pm_1", "object": "payment_method",
+                         "type": "card", "card": {"brand": "visa", "last4": "4242"}}}""")));
+
+        manda(prenotazione, richiestaPagamentoV3(UUID.randomUUID(), prenotazione, edizione, "ctoken_1QxGiulia"));
+
+        ConsumerRecord<String, String> messaggio = leggi(ESITI, perPrenotazione(prenotazione), 1).getFirst();
+        JsonNode busta = json.readTree(messaggio.value());
+        assertThat(busta.path("tipo").asText()).isEqualTo("PagamentoRiuscito");
+        assertThat(busta.path("versione").asInt()).isEqualTo(2);
+        assertThat(busta.path("payload").path("riferimentoProvider").asText()).isEqualTo("pi_modulo");
+        assertThat(busta.path("payload").path("carta").asText()).isEqualTo("Visa •••• 4242");
+        assertThat(messaggio.value()).doesNotContain("ctoken").doesNotContain("Stripe");
+        Map<String, Object> pagamento = jdbc.queryForMap("select stato, metodo, carta from pagamento"
+                + " where prenotazione_id = ?", prenotazione);
+        assertThat(pagamento).containsEntry("stato", "RIUSCITO")
+                .containsEntry("metodo", "CARTA_INSERITA")
+                .containsEntry("carta", "Visa •••• 4242");
+    }
+
+    @Test
+    void conUnaCartaDelModuloCheChiedeIl3DSecureArrivaPagamentoFallitoSpiegato() throws Exception {
+        UUID prenotazione = UUID.randomUUID();
+        stripeAddebita(prenotazione, aResponse().withStatus(402).withHeader("Content-Type", "application/json")
+                .withBody("""
+                        {"error": {"type": "card_error", "code": "authentication_required",
+                         "decline_code": "authentication_required",
+                         "message": "Your card was declined. This transaction requires authentication."}}"""));
+
+        manda(prenotazione, richiestaPagamentoV3(UUID.randomUUID(), prenotazione, UUID.randomUUID(),
+                "ctoken_carta3ds"));
+
+        JsonNode payload = json.readTree(leggi(ESITI, perPrenotazione(prenotazione), 1).getFirst().value())
+                .path("payload");
+        assertThat(payload.path("motivo").asText()).isEqualTo("AUTENTICAZIONE_RICHIESTA");
+        assertThat(payload.path("spiegazione").asText()).contains("3D Secure");
+    }
+
+    @Test
     void conUnaCartaRifiutataArrivaPagamentoFallitoConIlMotivo() throws Exception {
         UUID prenotazione = UUID.randomUUID();
         stripeAddebita(prenotazione, aResponse().withStatus(402).withHeader("Content-Type", "application/json")
@@ -418,7 +464,7 @@ class PagamentiIntegrazioneTest {
 
     // ---------------------------------------------------------------- aiuti: comandi
 
-    /** RichiestaPagamento v1, come la scriverà l'outbox di Edizioni: 2 bottiglie a 45,00 euro. */
+    /** RichiestaPagamento v2, con una carta di prova del vecchio menu: 2 bottiglie a 45,00 euro. */
     private String richiestaPagamento(UUID eventId, UUID prenotazione, UUID edizione, String metodo)
             throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -430,6 +476,20 @@ class PagamentiIntegrazioneTest {
         payload.put("metodo", metodo);
         payload.put("descrizione", "GinVault: 2 bottiglie dell'edizione d'estate");
         return busta(eventId, "RichiestaPagamento", 2, payload);
+    }
+
+    /** RichiestaPagamento v3, come la scrive l'outbox di Edizioni: il riferimento del modulo di pagamento. */
+    private String richiestaPagamentoV3(UUID eventId, UUID prenotazione, UUID edizione, String metodoPagamento)
+            throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("prenotazioneId", prenotazione);
+        payload.put("edizioneId", edizione);
+        payload.put("acquirente", "github:1234567");
+        payload.put("importoCentesimi", 9000);
+        payload.put("valuta", "eur");
+        payload.put("metodoPagamento", metodoPagamento);
+        payload.put("descrizione", "GinVault: 2 bottiglie dell'edizione d'estate");
+        return busta(eventId, "RichiestaPagamento", 3, payload);
     }
 
     private String richiestaRimborso(UUID eventId, UUID prenotazione) throws Exception {

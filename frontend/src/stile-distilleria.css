@@ -147,6 +147,13 @@
   line-height: 1.3;
 }
 
+/* Sul telefono, con tre indicatori, il terzo prende tutta la riga invece di restare solo a metà */
+@media (max-width: 47.99rem) {
+  .indicatore:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* L'indicatore principale ha un filo d'ottone in cima */
 .indicatore--principale {
   box-shadow: inset 0 2px 0 var(--ottone), var(--ombra);
@@ -777,23 +784,14 @@
   width: 280%;
   aspect-ratio: 1;
   border-radius: 50%;
+  /* La tinta della stagione dell'edizione (stagione--estate...: stile.css) */
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--salvia) 50%, transparent) 0%,
-    color-mix(in srgb, var(--salvia) 16%, transparent) 42%,
+    color-mix(in srgb, var(--stagione, var(--salvia)) 55%, transparent) 0%,
+    color-mix(in srgb, var(--stagione, var(--salvia)) 20%, transparent) 42%,
     transparent 68%
   );
   transform: translate(-50%, -50%);
-}
-
-/* L'edizione d'estate ha l'alone di lavanda */
-.pagina--estate .etichetta-edizione__alone {
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--lavanda) 55%, transparent) 0%,
-    color-mix(in srgb, var(--lavanda) 20%, transparent) 42%,
-    transparent 68%
-  );
 }
 
 .etichetta-edizione .cartellino {
@@ -811,8 +809,9 @@
   }
 }
 
+/* Dentro la scheda delle quote, tra il titolo e le bottiglie disegnate */
 .tiratura__regola {
-  margin: 0 0 1.75rem;
+  margin: 0.6rem 0 1.75rem;
 }
 
 
@@ -1544,4 +1543,16 @@ select.campo__input {
     padding-top: 0.15rem;
     text-align: right;
   }
+}
+
+/* ---- le edizioni hanno il colore della loro stagione ---- */
+
+.carta--stagione {
+  border-top: 4px solid var(--stagione);
+}
+
+.carta__stagione {
+  align-self: flex-start;
+  width: fit-content;
+  margin-bottom: 0.6rem;
 }

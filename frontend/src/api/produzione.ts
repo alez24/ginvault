@@ -3,7 +3,7 @@
  * /api/produzione/piani). Un piano nasce con l'edizione e cambia con le
  * consegne; l'unica azione a mano è di Marco: integrare un lotto del magazzino.
  */
-import { edizioneDellaStagione } from '../utilita/numeri';
+import { edizioneDellaStagione, type Stagione } from '../utilita/numeri';
 import { api } from './http';
 
 /** Una consegna applicata al piano: i kg utilizzabili sono zero se il lotto non va bene, con il motivo. */
@@ -14,9 +14,41 @@ export interface ConsegnaNelPiano {
   kgOrdinati: number;
   kgArrivati: number;
   kgUtilizzabili: number;
+  /** CONFORME o NON_CONFORME; null per le consegne di prima di dicembre 2026 con un'altra origine. */
+  esitoQualita: EsitoQualita | null;
   motivo: string;
   consegnataIl: string;
 }
+
+export type EsitoQualita = 'CONFORME' | 'NON_CONFORME';
+
+/** Un lotto della botanica di un'edizione, come lo vede un socio (LottoTracciato di Produzione). */
+export interface LottoTracciato {
+  lottoId: string;
+  origine: string;
+  kg: number;
+  esitoQualita: EsitoQualita | null;
+  /** Se la sua botanica è finita nelle bottiglie. */
+  usato: boolean;
+  provenienza: 'CONSEGNA' | 'INTEGRAZIONE';
+  /** Giorno della consegna o dell'integrazione (AAAA-MM-GG). */
+  il: string;
+}
+
+/** GET /api/produzione/tracciabilita/{edizioneId}: la vede anche il SOCIO. */
+export interface Tracciabilita {
+  edizioneId: string;
+  formulazione: { id: string; versione: number };
+  botanica: string;
+  stagione: Stagione;
+  origineRichiesta: string;
+  lotti: LottoTracciato[];
+}
+
+export const NOMI_ESITI: Record<EsitoQualita, string> = {
+  CONFORME: 'conforme al controllo qualità',
+  NON_CONFORME: 'non conforme al controllo qualità',
+};
 
 export interface IntegrazioneNelPiano {
   lottoId: string;
@@ -32,6 +64,8 @@ export interface Piano {
   edizioneId: string;
   formulazione: { id: string; versione: number };
   botanica: string;
+  /** La stagione dell'edizione, da EdizioneCreata. */
+  stagione: Stagione;
   grammiPerBottiglia: number;
   origineRichiesta: string;
   kgPrevisti: number;
@@ -87,8 +121,8 @@ export type MotivoRifiuto =
  * Il nome dell'edizione di un piano, dalla stagione: "Edizione d’estate 2026".
  * Serve dove l'edizione non si può leggere (chi fa gli acquisti non ha accesso a Edizioni).
  */
-export function edizioneDelPiano(piano: Pick<Piano, 'creatoIl'>): string {
-  return edizioneDellaStagione(piano.creatoIl);
+export function edizioneDelPiano(piano: Pick<Piano, 'creatoIl'> & { stagione?: Stagione | null }): string {
+  return edizioneDellaStagione(piano.creatoIl, piano.stagione);
 }
 
 const BASE = '/api/produzione/piani';
@@ -100,6 +134,9 @@ export const produzione = {
   pianiDellEdizione: (edizioneId: string) => api<Piano[]>('GET', `${BASE}?edizione=${id(edizioneId)}`),
   piano: (pianoId: string) => api<Piano>('GET', `${BASE}/${id(pianoId)}`),
   lotti: (pianoId: string) => api<LottiDelPiano>('GET', `${BASE}/${id(pianoId)}/lotti`),
+  /** Per l'area soci: lotti, origine ed esito qualità di un'edizione (404 se non ha ancora un piano). */
+  tracciabilita: (edizioneId: string) =>
+    api<Tracciabilita>('GET', `/api/produzione/tracciabilita/${id(edizioneId)}`),
   integra: (pianoId: string, lottoId: string, kg: number) =>
     api<RisultatoIntegrazione>('POST', `${BASE}/${id(pianoId)}/integrazioni`, { lottoId, kg }),
 };

@@ -21,6 +21,7 @@ import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -120,6 +121,15 @@ public class Edizione {
 
     @Column(name = "botanica_di_stagione", nullable = false, length = 50)
     private String botanicaDiStagione;
+
+    /**
+     * Scelta alla creazione. Nel database la colonna diventa NOT NULL con la
+     * migrazione (migrazioni/stagione-edizioni.sql), dopo aver riempito le
+     * edizioni che c'erano già.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stagione", length = 10)
+    private Stagione stagione;
 
     @Column(name = "grammi_per_bottiglia", nullable = false, precision = 7, scale = 2)
     private BigDecimal grammiPerBottiglia;
@@ -222,10 +232,11 @@ public class Edizione {
      * @param origineBotanica   da dove deve venire la botanica di stagione
      * @param quote             bottiglie per canale: la somma deve essere uguale alla tiratura
      * @param durataPrelazione  quanto dura la prelazione dei soci (la decide il Club)
+     * @param stagione          la stagione scelta dal distillatore; null = quella dell'annuncio
      */
     public static Edizione nuova(FormulazioneInCatalogo formulazione, int versioneRichiesta,
                                  BigDecimal botanicaDisponibileKg, String origineBotanica,
-                                 Map<Canale, Integer> quote, Duration durataPrelazione) {
+                                 Map<Canale, Integer> quote, Duration durataPrelazione, Stagione stagione) {
         RiferimentoFormulazione riferimento = formulazione.riferimentoPer(versioneRichiesta);
         String botanica = formulazione.botanicaDiStagione().trim().toLowerCase(Locale.ROOT);
         BigDecimal grammi = formulazione.grammiPerBottiglia().setScale(2, RoundingMode.HALF_UP);
@@ -238,9 +249,18 @@ public class Edizione {
         }
         Edizione edizione = new Edizione(riferimento, botanica, grammi, kg, origine, tiratura, bottiglie,
                 durataPrelazione);
+        edizione.stagione = stagione != null ? stagione : Stagione.di(edizione.creataIl);
         edizione.eventi.add(new EdizioneCreata(edizione.id, riferimento, botanica, grammi, origine, kg,
-                tiratura.bottiglie(), edizione.bottigliePerCanale(), edizione.creataIl));
+                tiratura.bottiglie(), edizione.bottigliePerCanale(), edizione.stagione, edizione.creataIl));
         return edizione;
+    }
+
+    /** Come sopra, con la stagione dell'annuncio. */
+    public static Edizione nuova(FormulazioneInCatalogo formulazione, int versioneRichiesta,
+                                 BigDecimal botanicaDisponibileKg, String origineBotanica,
+                                 Map<Canale, Integer> quote, Duration durataPrelazione) {
+        return nuova(formulazione, versioneRichiesta, botanicaDisponibileKg, origineBotanica, quote,
+                durataPrelazione, null);
     }
 
     // ---------------------------------------------------------------- comportamento
@@ -359,12 +379,14 @@ public class Edizione {
      * chi chiama legge l'edizione con il blocco (EdizioneRepository.findPerModifica).
      *
      * @param sueAltre le prenotazioni che la persona ha già per questa edizione
-     * @throws PrenotazioneNonPossibile in prelazione e non socio, o oltre il limite per persona (-> 409)
+     * @param maggioreEtaConfermata chi compra ha confermato di avere almeno 18 anni: serve sempre
+     * @throws PrenotazioneNonPossibile in prelazione e non socio, senza la conferma della maggiore età,
+     *                                  o oltre il limite per persona (-> 409)
      * @throws QuotaEsaurita            nella quota non ci sono abbastanza bottiglie libere (-> 409)
      * @throws EdizioneNonValida        meno di una bottiglia (-> 422)
      */
     public Prenotazione prenota(Acquirente acquirente, int bottiglie, List<Prenotazione> sueAltre,
-                                RegoleDiVendita regole, Instant adesso) {
+                                RegoleDiVendita regole, Instant adesso, boolean maggioreEtaConfermata) {
         if (bottiglie < 1) {
             throw new EdizioneNonValida("Si prenota almeno una bottiglia");
         }
@@ -375,6 +397,12 @@ public class Edizione {
                             + " solo i soci del club. Dopo si apre la vendita online.");
         }
         Canale canale = prelazione ? Canale.SOCI : Canale.ONLINE;
+        // Ogni acquisto richiede la conferma della maggiore età: online e anche in
+        // prelazione, perché il gin non si vende ai minori nemmeno tra i soci
+        if (!maggioreEtaConfermata) {
+            throw new PrenotazioneNonPossibile(PrenotazioneNonPossibile.Motivo.MAGGIORE_ETA_NON_CONFERMATA,
+                    "Per prenotare devi confermare di avere almeno 18 anni.");
+        }
         int massimo = prelazione ? regole.bottigliePerSocio() : regole.bottigliePerCliente();
         int giàPrenotate = sueAltre.stream()
                 .filter(altra -> altra.edizioneId().equals(id) && altra.canale() == canale && altra.occupaBottiglie())
@@ -386,8 +414,10 @@ public class Edizione {
         }
         occupa(canale, bottiglie);
         BigDecimal prezzo = prelazione ? regole.prezzoSoci() : regole.prezzoOnline();
-        return Prenotazione.nuova(id, acquirente.id(), canale, bottiglie, prezzo, adesso,
+        Prenotazione prenotazione = Prenotazione.nuova(id, acquirente.id(), canale, bottiglie, prezzo, adesso,
                 adesso.plus(regole.tempoPerPagare()));
+        prenotazione.registraMaggioreEta(adesso);
+        return prenotazione;
     }
 
     /**
@@ -424,11 +454,11 @@ public class Edizione {
      *  - già confermata: lo stesso esito arrivato di nuovo, niente da fare.
      */
     public EsitoPrenotazione pagamentoRiuscito(Prenotazione prenotazione, UUID pagamentoId, String riferimento,
-                                               Instant adesso) {
+                                               String carta, Instant adesso) {
         verificaCheSiaDiQuesta(prenotazione);
         return switch (prenotazione.stato()) {
             case IN_ATTESA_PAGAMENTO -> {
-                prenotazione.conferma(pagamentoId, riferimento, numera(prenotazione.bottiglie()), adesso);
+                prenotazione.conferma(pagamentoId, riferimento, carta, numera(prenotazione.bottiglie()), adesso);
                 yield EsitoPrenotazione.CONFERMATA;
             }
             case ANNULLATA -> {
@@ -440,6 +470,12 @@ public class Edizione {
             }
             case CONFERMATA -> EsitoPrenotazione.GIA_REGISTRATO;
         };
+    }
+
+    /** Un esito senza la carta (come lo scriveva Pagamenti prima del modulo di pagamento). */
+    public EsitoPrenotazione pagamentoRiuscito(Prenotazione prenotazione, UUID pagamentoId, String riferimento,
+                                               Instant adesso) {
+        return pagamentoRiuscito(prenotazione, pagamentoId, riferimento, null, adesso);
     }
 
     /**
@@ -477,6 +513,38 @@ public class Edizione {
         prenotazione.annulla(CausaAnnullamento.SCADUTA, "Il tempo per pagare è finito il "
                 + DATA_E_ORA.format(prenotazione.scadeIl()) + ": le bottiglie sono tornate disponibili.", adesso);
         return true;
+    }
+
+    /**
+     * Chi ha prenotato rinuncia prima di pagare: la prenotazione è annullata
+     * (RINUNCIA) e le sue bottiglie tornano libere nella quota. Anche a tempo
+     * finito, se la scadenza non l'ha ancora annullata.
+     *
+     * Non si può più quando il pagamento è già partito: l'esito di Pagamenti
+     * è in arrivo e decide lui. Annullare adesso lascerebbe un addebito senza
+     * bottiglie (e un rimborso). Pagamento e annullamento bloccano la stessa
+     * riga dell'edizione: se arrivano insieme, uno solo passa e l'altro trova
+     * la prenotazione già cambiata (409).
+     *
+     * @throws AnnullamentoNonPossibile pagamento già partito, o prenotazione confermata o annullata (-> 409)
+     */
+    public void rinuncia(Prenotazione prenotazione, Instant adesso) {
+        verificaCheSiaDiQuesta(prenotazione);
+        if (prenotazione.stato() != StatoPrenotazione.IN_ATTESA_PAGAMENTO) {
+            throw new AnnullamentoNonPossibile(AnnullamentoNonPossibile.Motivo.PRENOTAZIONE_CHIUSA,
+                    prenotazione.stato() == StatoPrenotazione.CONFERMATA
+                            ? "La prenotazione è già pagata e confermata: non si annulla più."
+                            : "La prenotazione è già annullata.");
+        }
+        if (prenotazione.pagamentoRichiestoIl() != null) {
+            throw new AnnullamentoNonPossibile(AnnullamentoNonPossibile.Motivo.PAGAMENTO_IN_CORSO,
+                    "Il pagamento è già partito: tra pochi secondi la prenotazione sarà confermata o annullata,"
+                            + " e non si può più annullare.");
+        }
+        libera(prenotazione);
+        prenotazione.annulla(CausaAnnullamento.RINUNCIA, "Hai annullato la prenotazione prima di pagare: "
+                + (prenotazione.bottiglie() == 1 ? "la bottiglia è tornata disponibile."
+                        : "le bottiglie sono tornate disponibili."), adesso);
     }
 
     /** I numeri successivi a quelli già dati: dopo 111, per 2 bottiglie, 112 e 113. */
@@ -558,6 +626,11 @@ public class Edizione {
 
     public String botanicaDiStagione() {
         return botanicaDiStagione;
+    }
+
+    /** La stagione scelta; per una riga non ancora migrata, quella dell'annuncio. */
+    public Stagione stagione() {
+        return stagione != null ? stagione : Stagione.di(creataIl);
     }
 
     public BigDecimal grammiPerBottiglia() {

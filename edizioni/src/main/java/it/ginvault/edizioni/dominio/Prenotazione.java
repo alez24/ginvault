@@ -98,6 +98,13 @@ public class Prenotazione {
     @Column(name = "stato", nullable = false, length = 25)
     private StatoPrenotazione stato;
 
+    /**
+     * Quando chi compra ha confermato di avere almeno 18 anni (POST con "maggiorenne": true).
+     * Serve per ogni prenotazione; è vuoto solo in quelle nate prima di questa regola.
+     */
+    @Column(name = "maggiore_eta_confermata_il")
+    private Instant maggioreEtaConfermataIl;
+
     @Column(name = "prenotata_il", nullable = false, updatable = false)
     private Instant prenotataIl;
 
@@ -107,7 +114,12 @@ public class Prenotazione {
 
     // ---------------------------------------------------------------- il pagamento
 
-    /** La carta di prova scelta (CARTA_DI_PROVA, CARTA_DI_PROVA_RIFIUTATA); null finché non si chiede di pagare. */
+    /**
+     * Solo nelle prenotazioni pagate con il vecchio menu delle carte di prova
+     * (CARTA_DI_PROVA, CARTA_DI_PROVA_RIFIUTATA). Il riferimento che oggi
+     * arriva dal modulo di pagamento non si salva: vale una volta sola e
+     * serve solo a Pagamenti, dentro il comando RichiestaPagamento.
+     */
     @Column(name = "metodo_pagamento", length = 64)
     private String metodoPagamento;
 
@@ -120,6 +132,10 @@ public class Prenotazione {
 
     @Column(name = "riferimento_pagamento", length = 100)
     private String riferimentoPagamento;
+
+    /** La carta usata, come la descrive Pagamenti per la ricevuta ("Visa •••• 4242"); può mancare. */
+    @Column(name = "carta", length = 60)
+    private String carta;
 
     @Column(name = "confermata_il")
     private Instant confermataIl;
@@ -181,6 +197,16 @@ public class Prenotazione {
         this.scadeIl = scadeIl;
     }
 
+    /** Solo per Edizione.prenota(): chi compra ha confermato di avere almeno 18 anni. */
+    void registraMaggioreEta(Instant adesso) {
+        this.maggioreEtaConfermataIl = adesso;
+    }
+
+    /** Quando chi ha prenotato ha confermato la maggiore età; null solo nelle prenotazioni di prima della regola. */
+    public Instant maggioreEtaConfermataIl() {
+        return maggioreEtaConfermataIl;
+    }
+
     /** Solo per Edizione.prenota(), dopo i controlli: la prenotazione nasce in attesa di pagamento. */
     static Prenotazione nuova(UUID edizioneId, String acquirente, Canale canale, int bottiglie,
                               BigDecimal prezzoPerBottiglia, Instant prenotataIl, Instant scadeIl) {
@@ -190,13 +216,17 @@ public class Prenotazione {
     // ---------------------------------------------------------------- la SAGA
 
     /**
-     * Chi ha prenotato sceglie la carta e chiede di pagare: parte il comando
+     * Chi ha prenotato inserisce la carta e chiede di pagare: parte il comando
      * RichiestaPagamento (evento PagamentoRichiesto). Una sola volta: con una
-     * carta rifiutata la prenotazione si annulla, e si prenota di nuovo.
+     * carta rifiutata la prenotazione si annulla, e si prenota di nuovo. Così
+     * anche un doppio clic manda un solo comando: il secondo trova il
+     * pagamento già chiesto (409).
+     *
+     * @param metodoPagamento il riferimento del modulo di pagamento, opaco: va a Pagamenti così com'è
      *
      * @throws PagamentoNonPossibile già chiesto, tempo finito, prenotazione confermata o annullata (-> 409)
      */
-    public void richiediPagamento(String metodo, String descrizione, Instant adesso) {
+    public void richiediPagamento(String metodoPagamento, String descrizione, Instant adesso) {
         if (stato != StatoPrenotazione.IN_ATTESA_PAGAMENTO) {
             throw new PagamentoNonPossibile(PagamentoNonPossibile.Motivo.PRENOTAZIONE_CHIUSA,
                     "La prenotazione è " + (stato == StatoPrenotazione.CONFERMATA ? "già confermata" : "annullata")
@@ -211,17 +241,16 @@ public class Prenotazione {
                     "Il tempo per pagare è finito alle " + ORA.format(scadeIl)
                             + ": le bottiglie tornano disponibili e si può prenotare di nuovo.");
         }
-        if (metodo == null || metodo.isBlank()) {
+        if (metodoPagamento == null || metodoPagamento.isBlank()) {
             throw new IllegalArgumentException("Serve il metodo di pagamento");
         }
-        metodoPagamento = metodo;
         pagamentoRichiestoIl = adesso;
-        eventi.add(new PagamentoRichiesto(id, edizioneId, acquirente, importoCentesimi(), VALUTA, metodo,
+        eventi.add(new PagamentoRichiesto(id, edizioneId, acquirente, importoCentesimi(), VALUTA, metodoPagamento,
                 descrizione, adesso));
     }
 
     /** Solo per Edizione.pagamentoRiuscito, con i numeri appena assegnati. */
-    void conferma(UUID pagamento, String riferimento, List<Integer> numeriAssegnati, Instant adesso) {
+    void conferma(UUID pagamento, String riferimento, String carta, List<Integer> numeriAssegnati, Instant adesso) {
         if (numeriAssegnati.size() != bottiglie) {
             throw new IllegalArgumentException("Servono " + bottiglie + " numeri di bottiglia, non "
                     + numeriAssegnati.size());
@@ -229,6 +258,7 @@ public class Prenotazione {
         stato = StatoPrenotazione.CONFERMATA;
         pagamentoId = pagamento;
         riferimentoPagamento = riferimento;
+        this.carta = carta == null || carta.length() <= 60 ? carta : carta.substring(0, 60);
         confermataIl = adesso;
         numeriAssegnati.forEach(numero -> numeri.add(new NumeroDiBottiglia(edizioneId, numero)));
         eventi.add(new PrenotazioneConfermata(id, edizioneId, acquirente, canale, bottiglie, numeriDiBottiglia(),
@@ -354,6 +384,11 @@ public class Prenotazione {
 
     public String riferimentoPagamento() {
         return riferimentoPagamento;
+    }
+
+    /** "Visa •••• 4242", dal pagamento riuscito; null prima, o se Pagamenti non l'ha detta. */
+    public String carta() {
+        return carta;
     }
 
     public Instant confermataIl() {

@@ -146,7 +146,9 @@ Le pagine (non le risposte del gateway) hanno alcune intestazioni di sicurezza
 
 - `Content-Security-Policy`: script, stili, font e immagini solo da questa
   origine, richieste (fetch e WebSocket) solo verso questa origine, niente
-  `'unsafe-inline'`, e la pagina non si apre dentro l'iframe di un altro sito;
+  `'unsafe-inline'`, e la pagina non si apre dentro l'iframe di un altro sito.
+  Le sole eccezioni sono i domini che la guida di Stripe chiede per il modulo
+  della carta: `js.stripe.com`, `hooks.stripe.com` e `api.stripe.com`;
 - `X-Content-Type-Options: nosniff` e `Referrer-Policy`.
 
 ### Con Docker Compose
@@ -166,7 +168,7 @@ Per costruire solo l'immagine: `docker build -t ginvault/frontend:prova frontend
 ### Su Kubernetes
 
 La stessa immagine, costruita nel nodo con
-`minikube image build -t ginvault/frontend:0.5 .\frontend`, gira su Minikube
+`minikube image build -t ginvault/frontend:0.9 .\frontend`, gira su Minikube
 ([`k8s/frontend.yaml`](../k8s/frontend.yaml)):
 
 - **Deployment a 2 repliche:** il front-end non ha stato, se un pod cade
@@ -263,19 +265,24 @@ Pagine per il ruolo SOCIO, con i dati veri di Edizioni e gli avvisi di Notifiche
 
 | Pagina | Cosa si vede |
 |---|---|
-| `/soci` | gli avvisi del club non letti (in diretta), le prenotazioni con stato, scadenza e numeri delle bottiglie, le edizioni che si possono ancora prenotare, le regole del club (dalle regole di vendita di Edizioni) |
-| `/soci/edizioni/{id}` | l'edizione vista dal socio: prenota, paga con una carta di prova, aspetta l'esito; poi le bottiglie numerate con il cartellino, il ritiro, la tracciabilità (ricetta e botanica) e la tiratura con le quote che calano |
+| `/soci` | gli avvisi del club non letti (in diretta), le prenotazioni con stato, scadenza e numeri delle bottiglie, le edizioni che si possono ancora prenotare (su schermo largo in una colonna a destra che resta in vista), le regole del club (dalle regole di vendita di Edizioni). Da cliente si chiama «Le tue bottiglie»: niente edizioni in prelazione e le regole della vendita online; nell'edizione la tracciabilità compare con una prenotazione confermata |
+| `/soci/edizioni/{id}` | l'edizione vista dal socio, in tre passi (quantità, pagamento, conferma): prenota, paga con la carta nel modulo di Stripe o annulla, aspetta l'esito e legge la ricevuta; poi le bottiglie numerate con il cartellino, il ritiro (su schermo largo accanto alla propria prenotazione), la tracciabilità (ricetta, botanica e lotti con l'esito del controllo qualità, da Produzione) e la tiratura con le quote che calano. Prima di ogni prenotazione, anche in prelazione, chiede la conferma della maggiore età |
 
 - **Prenotare.** In prelazione dalla quota dei soci, al massimo 2 bottiglie a
   45 €; dopo dalla quota online, al massimo 6 a 52 €. La regola è la stessa di
   Edizioni (`possibilita` in [`src/api/soci.ts`](src/api/soci.ts)): il modulo
   offre solo quante se ne possono ancora prenotare, ma decide il servizio (409
   con il motivo).
-- **Pagare.** Stripe è in modalità test: si sceglie una delle carte di prova che
-  Edizioni accetta (`metodiDiPagamento` delle regole), `CARTA_DI_PROVA` o
-  `CARTA_DI_PROVA_RIFIUTATA`. Sono nomi di GinVault, perché il modello di
-  Stripe resta dentro Pagamenti (lì diventano `pm_card_visa` e
-  `pm_card_chargeDeclined`).
+- **Pagare.** Il modulo è lo Stripe Payment Element, solo carte e senza Link
+  ([`src/componenti/ModuloCarta.tsx`](src/componenti/ModuloCarta.tsx)), in
+  modalità test. Il numero della carta si scrive in un iframe di Stripe e non
+  passa da GinVault: il modulo dà un ConfirmationToken (`ctoken_...`) e a
+  Edizioni arriva solo quello, come `metodoPagamento` opaco. La chiave
+  pubblicabile arriva da `GET /api/pagamenti/configurazione`. Il pulsante si
+  blocca al primo clic; Edizioni e Pagamenti rifiutano comunque un secondo
+  addebito.
+- **Annullare.** Finché il pagamento non è partito, «Annulla la prenotazione»
+  libera le bottiglie. Se parte prima il pagamento, decide il suo esito.
 - **Aspettare l'esito.** La POST risponde 202: il pagamento è una SAGA e l'esito
   arriva dopo. La pagina mostra «Pagamento in corso» e rilegge la prenotazione
   ogni 2 secondi (ogni 10 dopo il primo minuto), finché diventa confermata (con
@@ -283,9 +290,11 @@ Pagine per il ruolo SOCIO, con i dati veri di Edizioni e gli avvisi di Notifiche
   perché). `fase()` decide cosa mostrare: da pagare, in pagamento, tempo finito,
   confermata, annullata. Il conto alla rovescia usa `useAdesso`.
 - **Avvisi in diretta.** [`src/sessione/Avvisi.tsx`](src/sessione/Avvisi.tsx)
-  avvolge tutte le route `/soci`: un solo WebSocket su `/api/notifiche/avvisi`
-  (il gateway aggiunge il JWT, come per le API), aperto finché si resta
-  nell'area soci.
+  avvolge tutto il sito: un solo WebSocket su `/api/notifiche/avvisi` (il
+  gateway aggiunge il JWT, come per le API), aperto finché si agisce da socio o
+  da cliente. Lo usano l'area soci e la **campanella** in alto
+  ([`src/componenti/Campanella.tsx`](src/componenti/Campanella.tsx)), con i non
+  letti e gli ultimi cinque avvisi.
   - A ogni `connesso` rilegge l'elenco con `GET /api/notifiche/notifiche`: così
     arrivano anche le notifiche nate mentre il WebSocket era chiuso.
   - Una `notifica` si aggiunge una volta sola (per id) e fa rileggere la pagina
@@ -301,7 +310,14 @@ Pagine per il ruolo SOCIO, con i dati veri di Edizioni e gli avvisi di Notifiche
   grammi per bottiglia, la provenienza e i kg della botanica rispetto a quelli
   annunciati. Le dosi no: le ricette le vedono solo distillatore e
   amministratore.
+  È un sentiero con un disegno per tappa
+  ([`src/componenti/illustrazioni/Tappe.tsx`](src/componenti/illustrazioni/Tappe.tsx)),
+  fino alle bottiglie di chi guarda.
 - **La lista d'attesa non c'è** (decisione dell'11 novembre).
+
+La home, dopo il login, mostra «Per te, oggi»: al massimo quattro cose da fare o
+da sapere per il ruolo attivo, con le API di quel ruolo. Le regole sono funzioni
+pure in [`src/utilita/perTe.ts`](src/utilita/perTe.ts).
 
 ## Stile
 
@@ -320,7 +336,7 @@ ha sempre un contrasto di almeno 4,5:1.
 | ottone `#B08A4A` | linee e dettagli; come testo diventa `#7A5B26` (5,7:1 sulla neve) |
 | `#56685C` | testo secondario (5,4:1 sulla neve, 4,9:1 sull'avorio) |
 | `#C9D3CB` | testo del piè di pagina sul verde (6,3:1) |
-| lavanda `#B9A9F5` | riservata all'edizione d'estate |
+| lavanda `#B9A9F5` | riservata all'edizione d'estate; ogni stagione ha la sua tinta e il suo disegno ([`src/componenti/Stagione.tsx`](src/componenti/Stagione.tsx)) |
 
 **Caratteri.** Titoli e numeri in EB Garamond, come il logo; testo in Inter Tight.
 
@@ -337,14 +353,19 @@ stanno dentro il paesaggio, e il crinale più vicino ne copre la base. Seguono i
 numeri (600 bottiglie, 7 giorni, 3 canali), l'edizione d'estate (bottiglia,
 lavanda e tiratura a bottigliette), la striscia delle botaniche (ginepro,
 lavanda, genziana, pino mugo), come nasce un'edizione in tre passi lungo un
-sentiero, il club dei soci.
+sentiero, il club dei soci. Chi è entrato trova nell'apertura solo un saluto: le
+sue aree sono già nel menu in alto, e ripeterle come pulsanti faceva due menu
+nella stessa schermata.
 
 **Back-office.** Ogni pagina ha in cima una fascia avorio che scende sulla neve
 con un crinale basso ([`TestataPagina.tsx`](src/componenti/TestataPagina.tsx)).
 Sotto, schede bianche con un'ombra leggera e le quote a bottigliette (SOCI
 abete, BAR ottone, ONLINE cielo). Nella pagina dell'edizione la bottiglia sta
 nella fascia, con il cartellino che prende stagione e tiratura dall'edizione;
-l'alone è di lavanda solo d'estate.
+nel piano di produzione c'è la stessa bottiglia, con le bottiglie producibili.
+L'alone è di lavanda solo d'estate. Nelle pagine a due colonne la colonna a
+destra (ricalcolo, integrazione di un lotto, note delle prove) resta in vista
+mentre si scorre.
 
 **Movimento**, con motion ([`Movimento.tsx`](src/componenti/Movimento.tsx)):
 parallasse leggero su foto, crinali e bottiglia dell'apertura; testi e immagini

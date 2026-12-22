@@ -27,6 +27,50 @@
   margin-bottom: clamp(2.5rem, 6vw, 3.5rem);
 }
 
+/* Senza avvisi non lascia un buco sopra le prenotazioni */
+.soci__avvisi:empty {
+  margin-bottom: 0;
+}
+
+/*
+ * Su schermo largo due colonne: a sinistra gli avvisi e le proprie
+ * prenotazioni, a destra le edizioni da prenotare, che restano in vista
+ * mentre si scorre. Prima stava tutto in una colonna e metà pagina era vuota.
+ */
+@media (min-width: 62rem) {
+  .soci__corpo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem);
+    grid-template-areas:
+      'avvisi aperte'
+      'mie    aperte';
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(2.5rem, 5vw, 4.5rem);
+    align-items: start;
+  }
+
+  .soci__avvisi {
+    grid-area: avvisi;
+  }
+
+  .soci__sezione--mie,
+  .soci__stato {
+    grid-area: mie;
+  }
+
+  .soci__sezione--aperte {
+    position: sticky;
+    top: calc(var(--altezza-intestazione) + 1.5rem);
+    grid-area: aperte;
+  }
+
+  /* Nella colonna stretta la scheda resta leggibile: le etichette sopra i valori */
+  .soci__sezione--aperte .prenotazione__dati div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+}
+
 .avviso__piede {
   margin-top: 0.6rem;
   color: var(--testo-2);
@@ -70,13 +114,10 @@
   width: 9rem;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--salvia) 40%, transparent) 0%, transparent 66%);
+  /* La tinta della stagione dell'edizione (stagione--estate...: stile.css) */
+  background: radial-gradient(circle, color-mix(in srgb, var(--stagione, var(--salvia)) 48%, transparent) 0%, transparent 66%);
   transform: translate(-50%, -50%);
   content: '';
-}
-
-.prenotazione--estate .prenotazione__figura::before {
-  background: radial-gradient(circle, color-mix(in srgb, var(--lavanda) 50%, transparent) 0%, transparent 66%);
 }
 
 .prenotazione__figura .bottiglia-foto {
@@ -84,7 +125,16 @@
 }
 
 .prenotazione .stato {
-  margin-bottom: 0.55rem;
+  margin-bottom: 0;
+}
+
+/* Lo stato e il cartellino della stagione, sulla stessa riga */
+.prenotazione__sopra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  margin: 0 0 0.55rem;
 }
 
 .prenotazione .carta__titolo {
@@ -178,8 +228,11 @@
   margin: 0;
 }
 
-.soci__sezione--aperte {
-  margin-top: clamp(2.5rem, 6vw, 3.5rem);
+/* In una colonna sola le edizioni da prenotare vengono dopo le proprie prenotazioni */
+@media (max-width: 61.99rem) {
+  .soci__sezione--aperte {
+    margin-top: clamp(2.5rem, 6vw, 3.5rem);
+  }
 }
 
 /* ------------------------------------------------------------------ area soci: le regole del club */
@@ -247,9 +300,6 @@
   gap: 2rem;
 }
 
-.vetrina__testo .ritorno {
-  margin-bottom: 1.25rem;
-}
 
 .vetrina__testo > .avviso {
   max-width: 40rem;
@@ -309,20 +359,11 @@
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--salvia) 50%, transparent) 0%,
-    color-mix(in srgb, var(--salvia) 16%, transparent) 40%,
+    color-mix(in srgb, var(--stagione, var(--salvia)) 58%, transparent) 0%,
+    color-mix(in srgb, var(--stagione, var(--salvia)) 22%, transparent) 40%,
     transparent 66%
   );
   transform: translate(-50%, -50%);
-}
-
-.pagina--estate .coppia__alone {
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--lavanda) 58%, transparent) 0%,
-    color-mix(in srgb, var(--lavanda) 22%, transparent) 40%,
-    transparent 66%
-  );
 }
 
 .coppia__bottiglia {
@@ -379,8 +420,49 @@
 
 .azione-soci__griglia {
   display: grid;
-  gap: 1.25rem;
+  gap: clamp(2.5rem, 6vw, 4rem);
   max-width: 46rem;
+}
+
+.azione-soci__colonna {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+}
+
+/* Il ritiro sta nella stessa sezione: niente spazi doppi tra i due */
+.azione-soci--con-ritiro {
+  padding-bottom: clamp(2rem, 5vw, 3.5rem);
+}
+
+.azione-soci--con-ritiro .ritiro {
+  padding-block: 0;
+}
+
+/* Accanto al ritiro la nota diventa un riquadro, come gli avvisi */
+.azione-soci--con-ritiro .azione-soci__nota {
+  padding: 1rem 1.2rem;
+  border-left: 3px solid var(--ottone);
+  border-radius: var(--raggio-scheda);
+  background: var(--bianco);
+  box-shadow: var(--ombra);
+}
+
+@media (min-width: 62rem) {
+  .azione-soci--con-ritiro .azione-soci__griglia {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-areas: 'ritiro azione';
+    align-items: start;
+    max-width: none;
+  }
+
+  .azione-soci--con-ritiro .azione-soci__colonna {
+    grid-area: azione;
+  }
+
+  .azione-soci--con-ritiro .ritiro {
+    grid-area: ritiro;
+  }
 }
 
 .azione-soci__scheda h2 {
@@ -569,7 +651,16 @@
   margin-bottom: 0;
 }
 
-/* Sul telefono le tappe scendono lungo un sentiero tratteggiato, come in home */
+/* Il sentiero: sul telefono una linea tratteggiata che scende a sinistra,
+ * sul computer un'onda che passa dietro i tondi dei disegni. */
+.sentiero {
+  position: relative;
+}
+
+.sentiero__traccia {
+  display: none;
+}
+
 .tappe {
   position: relative;
   display: grid;
@@ -581,34 +672,50 @@
 
 .tappe::before {
   position: absolute;
-  top: 0.75rem;
+  top: 1.75rem;
   bottom: 2rem;
-  left: 0.45rem;
-  border-left: 1.5px dashed var(--ottone);
+  left: calc(1.75rem - 1px);
+  border-left: 2px dashed var(--ottone);
   content: '';
 }
 
 .tappa {
   position: relative;
-  padding-left: 2.25rem;
+  padding-left: 4.75rem;
 }
 
-/* Il segno della tappa sul sentiero */
-.tappa::before {
+/* Il tondo bianco con il disegno della tappa, sul sentiero */
+.tappa__tondo {
   position: absolute;
-  top: 0.4rem;
+  top: 0;
   left: 0;
-  width: 0.95rem;
-  height: 0.95rem;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
   border: 1.5px solid var(--ottone);
   border-radius: 50%;
-  background: var(--avorio);
-  box-shadow: 0 0 0 4px var(--avorio);
-  content: '';
+  background: var(--bianco);
+  box-shadow:
+    0 0 0 6px var(--avorio),
+    var(--ombra);
 }
 
-.tappa:last-child::before {
-  background: var(--ottone);
+.tappa__tondo .tappa-disegno {
+  width: 74%;
+  height: 74%;
+}
+
+.tappa__tondo .tappa-disegno--rametto {
+  width: 52%;
+  height: 78%;
+}
+
+/* L'arrivo, la tua bottiglia: il tondo prende la tinta della stagione */
+.tappa--bottiglia .tappa__tondo {
+  border-color: var(--stagione-scura, var(--abete));
+  background: color-mix(in srgb, var(--stagione, var(--salvia)) 26%, var(--bianco));
 }
 
 .tappa__corpo {
@@ -618,11 +725,27 @@
 }
 
 .tappa__quando {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.75rem;
+  min-height: 3.5rem;
   margin-bottom: 0.75rem;
   color: var(--ottone-scuro);
   font-family: var(--font-titoli);
   font-size: 1.2rem;
   font-style: italic;
+}
+
+.tappa__numero {
+  flex-basis: 100%;
+  color: var(--testo-2);
+  font-family: var(--font-testo);
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .tappa__scheda {
@@ -661,29 +784,119 @@
   margin: 0;
 }
 
-/* Sul computer il sentiero corre in orizzontale sopra le tre tappe */
+/* I disegni delle tappe (componenti/illustrazioni/Tappe.tsx) */
+.tappa-disegno {
+  display: block;
+  overflow: visible;
+}
+
+.tappa-disegno__tratto,
+.tappa-disegno__pieno,
+.tappa-disegno__rame,
+.tappa-disegno__vetro,
+.tappa-disegno__accento {
+  stroke: var(--abete);
+  stroke-width: 1.3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.tappa-disegno__tratto {
+  fill: none;
+}
+
+.tappa-disegno__pieno {
+  fill: var(--avorio);
+}
+
+.tappa-disegno__rame {
+  fill: color-mix(in srgb, var(--ottone) 55%, var(--bianco));
+}
+
+.tappa-disegno__vetro {
+  fill: color-mix(in srgb, var(--cielo) 50%, var(--bianco));
+}
+
+.tappa-disegno__accento {
+  fill: var(--stagione, var(--ottone));
+}
+
+.tappa-disegno__bollino {
+  fill: var(--salvia-scura);
+}
+
+.tappa-disegno__bollino--no {
+  fill: var(--ottone-scuro);
+}
+
+.tappa-disegno__segno {
+  fill: none;
+  stroke: var(--bianco);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Sul computer le tappe stanno in fila e il sentiero ondeggia sopra, da un tondo all'altro */
 @media (min-width: 62rem) {
+  .sentiero__traccia {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    width: 100%;
+    height: 6rem;
+    overflow: visible;
+  }
+
+  .sentiero__traccia path {
+    fill: none;
+    stroke: var(--ottone);
+    stroke-width: 2px;
+    stroke-dasharray: 2 7;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+
   .tappe {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: clamp(1.5rem, 2.5vw, 2.25rem);
+    grid-template-columns: repeat(var(--tappe, 3), minmax(0, 1fr));
+    gap: clamp(1.25rem, 2.2vw, 2rem);
+  }
+
+  .tappe--2 {
+    --tappe: 2;
+  }
+
+  .tappe--4 {
+    --tappe: 4;
   }
 
   .tappe::before {
-    top: 0.85rem;
-    right: 0;
-    bottom: auto;
-    left: 0.45rem;
-    border-top: 1.5px dashed var(--ottone);
-    border-left: 0;
+    display: none;
   }
 
   .tappa {
-    padding-top: 2.25rem;
+    padding-top: 7rem;
     padding-left: 0;
   }
 
-  .tappa::before {
-    top: 0.4rem;
+  .tappa__tondo {
+    left: 50%;
+    width: 6rem;
+    height: 6rem;
+    transform: translateX(-50%);
+  }
+
+  /* Le schede partono tutte alla stessa altezza, anche quella senza data */
+  .tappa__quando {
+    min-height: 3.4rem;
+  }
+
+  .tappe--4 .tappa__dati div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
   }
 }
 
@@ -716,4 +929,253 @@
     gap: clamp(3rem, 6vw, 5rem);
     align-items: center;
   }
+}
+
+/* La conferma della maggiore età, prima di una prenotazione online */
+.conferma-eta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--filetto);
+  border-radius: var(--raggio);
+  background: var(--bianco);
+  cursor: pointer;
+}
+
+.conferma-eta input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--abete);
+}
+
+.conferma-eta > span {
+  display: grid;
+  gap: 0.2rem;
+  font-weight: 600;
+}
+
+.conferma-eta__nota {
+  color: var(--testo-2);
+  font-size: 0.92rem;
+  font-weight: 400;
+}
+
+/* ---- il modulo della carta (Stripe Payment Element) e la modalità test ---- */
+
+.modulo-carta {
+  margin: 1rem 0 0;
+}
+
+/* L'iframe di Stripe prende tutta la larghezza; prima che sia pronto non occupa spazio */
+.modulo-carta__campi {
+  min-height: 0;
+}
+
+.modulo-carta__campi:not(:empty) {
+  margin-top: 0.35rem;
+}
+
+/* Discreto: un riquadro tratteggiato, piccolo, sotto la carta */
+.modalita-test {
+  margin: 1rem 0 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px dashed var(--bordo-campo);
+  border-radius: var(--raggio);
+  color: var(--testo-2);
+  font-size: 0.9rem;
+}
+
+.modalita-test__titolo {
+  margin: 0 0 0.4rem;
+  color: var(--inchiostro);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.modalita-test__carte {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+}
+
+.modalita-test__carte > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+
+.modalita-test__carte dt {
+  color: var(--inchiostro);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.modalita-test__carte dd {
+  margin: 0;
+}
+
+.modalita-test__nota {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+}
+
+/* ---- i tre passi della prenotazione ---- */
+
+.passi-prenotazione {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.passi__passo {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.45rem 0 0;
+  border-top: 3px solid var(--filetto);
+  color: var(--testo-2);
+  font-size: 0.92rem;
+}
+
+.passi__numero {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--bordo-campo);
+  border-radius: 50%;
+  background: var(--bianco);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.passi__passo--fatto {
+  border-top-color: var(--salvia-scura);
+}
+
+.passi__passo--fatto .passi__numero {
+  border-color: var(--salvia-scura);
+  background: var(--salvia-scura);
+  color: var(--bianco);
+}
+
+.passi__passo--corrente {
+  border-top-color: var(--abete);
+  color: var(--inchiostro);
+  font-weight: 600;
+}
+
+.passi__passo--corrente .passi__numero {
+  border-color: var(--abete);
+  background: var(--abete);
+  color: var(--bianco);
+}
+
+/* ---- l'annullamento prima di pagare ---- */
+
+.conferma-annullo {
+  margin: 1.25rem 0 0;
+  padding: 0.9rem 1rem;
+  border-left: 3px solid var(--ottone);
+  background: color-mix(in srgb, var(--ottone) 7%, var(--bianco));
+}
+
+.conferma-annullo p {
+  margin: 0;
+}
+
+.conferma-annullo .modulo__azioni {
+  margin-top: 0.8rem;
+}
+
+/* ---- il passo 3: numeri, ricevuta e ritiro ---- */
+
+.ricevuta__numeri {
+  margin: 0.6rem 0 0;
+  font-family: var(--font-titoli);
+  font-size: 1.3rem;
+  line-height: 1.35;
+}
+
+.ricevuta__numero {
+  color: var(--abete);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ricevuta__titoletto {
+  margin: 1.4rem 0 0.4rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--filetto);
+  color: var(--ottone-scuro);
+  font-family: var(--font-testo);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ricevuta__dati {
+  margin: 0;
+}
+
+.ricevuta__riferimento {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.ricevuta > .modulo__azioni {
+  margin-top: 1.4rem;
+}
+
+/* ---- il colore e il disegno della stagione nella vetrina ---- */
+
+.vetrina__sopra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.vetrina__stagione {
+  position: absolute;
+  top: clamp(1rem, 3vw, 2rem);
+  right: clamp(0.5rem, 3vw, 3rem);
+  z-index: -1;
+  width: clamp(7rem, 16vw, 13rem);
+  height: auto;
+  opacity: 0.75;
+}
+
+/* Su schermo largo il disegno sta tra il testo e le bottiglie */
+@media (min-width: 64rem) {
+  .vetrina__stagione {
+    top: auto;
+    right: auto;
+    bottom: clamp(3.5rem, 7vw, 5.5rem);
+    left: 52%;
+  }
+}
+
+/* La vetrina prende un velo della tinta di stagione */
+.soci[class*='stagione--'] .vetrina {
+  background: linear-gradient(
+    180deg,
+    var(--avorio) 0%,
+    color-mix(in srgb, var(--stagione) 16%, var(--avorio)) 100%
+  );
 }

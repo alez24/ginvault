@@ -88,6 +88,13 @@ class LettoreEventi {
         return evento;
     }
 
+    PrenotazioneConfermataV1 prenotazioneConfermata(Busta busta) {
+        PrenotazioneConfermataV1 evento = payload(busta, 1, PrenotazioneConfermataV1.class);
+        richiesti(busta, "prenotazioneId", evento.prenotazioneId(), "edizioneId", evento.edizioneId(),
+                "acquirente", evento.acquirente());
+        return evento;
+    }
+
     private <T> T payload(Busta busta, int versioneLetta, Class<T> classe) {
         if (busta.versione() != versioneLetta) {
             throw new EventoNonValido(busta.tipo() + " versione " + busta.versione() + " non supportata: Produzione"
@@ -146,10 +153,14 @@ class LettoreEventi {
     /** EdizioneCreata v1, da edizioni.eventi (solo i campi che servono al piano). */
     record EdizioneCreataV1(UUID edizioneId, FormulazioneV1 formulazione, String botanicaDiStagione,
                             BigDecimal grammiPerBottiglia, String origineBotanica, BigDecimal kgPrevisti,
-                            Integer tiratura) {
+                            Integer tiratura, String stagione) {
     }
 
     record FormulazioneV1(UUID id, Integer versione) {
+    }
+
+    /** PrenotazioneConfermata v1, da edizioni.eventi (solo chi ha comprato e quale edizione). */
+    record PrenotazioneConfermataV1(UUID prenotazioneId, UUID edizioneId, String acquirente) {
     }
 
     /** ConsegnaRegistrata v1, da magazzino.eventi. */

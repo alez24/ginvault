@@ -118,13 +118,41 @@ cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 |---|---|
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | un client OAuth "Applicazione web" dalla [Google Cloud Console](https://console.cloud.google.com), con redirect `http://localhost/login/oauth2/code/google` e `http://localhost:8080/login/oauth2/code/google` |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | una OAuth App di GitHub (*Settings → Developer settings*): homepage `http://localhost`, callback `http://localhost/login/oauth2/code/github` |
-| `RUOLI_SOCIO`, `RUOLI_DISTILLATORE`, `RUOLI_RESP_ACQUISTI`, `RUOLI_ADMIN` | chi ha quale ruolo, separati da virgola: `google:<email>` o `github:<login>`. Chi non è in nessun elenco è CLIENTE |
-| `STRIPE_SECRET_KEY` | una chiave **di test** (`sk_test_...`) dalla dashboard di Stripe |
+| `RUOLI_SOCIO`, `RUOLI_DISTILLATORE`, `RUOLI_RESP_ACQUISTI`, `RUOLI_ADMIN` | chi ha quale ruolo, separati da virgola: `google:<email>` o `github:<login>`. Ogni account è anche CLIENTE; chi non è in nessun elenco è solo CLIENTE |
+| `STRIPE_SECRET_KEY` | la chiave segreta **di test** (`sk_test_...`) dalla dashboard di Stripe |
+| `STRIPE_PUBLISHABLE_KEY` | la chiave pubblicabile **di test** (`pk_test_...`) dello stesso account: serve al modulo della carta nel browser |
 | `EDIZIONI_DB_PASSWORD` … `NOTIFICHE_DB_PASSWORD` | sei password a piacere, una per database (per esempio `openssl rand -base64 18`) |
 
 > Per provare tutte e tre le storie con un solo login, metti lo stesso account in
-> `RUOLI_SOCIO`, `RUOLI_DISTILLATORE` e `RUOLI_RESP_ACQUISTI`: i ruoli si sommano.
+> `RUOLI_SOCIO`, `RUOLI_DISTILLATORE` e `RUOLI_RESP_ACQUISTI`. Chi ha più ruoli
+> agisce con uno alla volta: lo sceglie da **«Agisci come»** in alto, e i servizi
+> ricevono solo quello (all'accesso vale il primo tra distillatore, responsabile
+> acquisti, socio, amministratore). Tra le scelte c'è sempre anche **Cliente**:
+> chiunque può comprare online, e da cliente l'area soci diventa «Le tue
+> bottiglie», senza la prelazione.
 > Il file `.env` non va mai committato (è nel `.gitignore`).
+
+**Dare un ruolo a ogni compagno.** Ognuno entra con il proprio account, e il
+ruolo glielo dà chi tiene il `.env` dell'installazione (il tuo PC, o quello della
+demo). I passi, senza bisogno di aprire il `.env` di altri:
+
+1. Ogni compagno ti dice la sua identità: per GitHub il **login** (il nome
+   nell'indirizzo del profilo, `https://github.com/<login>`), per Google
+   l'**email** dell'account. Non l'identificativo numerico che si vede in
+   *Il mio profilo* (`github:57813181`): gli elenchi usano login ed email.
+2. Nel tuo `.env` aggiungi l'identità all'elenco del ruolo, separata da virgola
+   dalle altre e senza spazi, per esempio
+   `RUOLI_DISTILLATORE=github:marco-rossi,google:elena.bianchi@gmail.com`.
+   Un compagno può stare in più elenchi.
+3. Solo per Google, se il client OAuth è ancora *in prova* (*Testing*): aggiungi
+   la sua email tra i *Test users* della schermata di consenso, nella Google
+   Cloud Console, altrimenti Google non lo fa entrare.
+4. Fai rileggere gli elenchi al gateway:
+   - Compose: `docker compose up -d gateway`;
+   - Kubernetes: `.\k8s\crea-secret.ps1`, poi
+     `kubectl rollout restart deployment/gateway -n ginvault`.
+5. Il compagno rifà il login (i ruoli si leggono lì) e controlla in *Il mio
+   profilo* di avere i ruoli giusti.
 
 **Se avevi già avviato Compose prima della PR #11.** Postgres legge la password
 solo quando crea il volume, e i tuoi volumi sono stati creati quando la password

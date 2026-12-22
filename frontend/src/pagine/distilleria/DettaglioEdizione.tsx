@@ -9,6 +9,7 @@ import { Bottiglia, Cartellino } from '../../componenti/Bottiglia';
 import { BOTTIGLIE_PER_DISEGNO, QuoteInBottiglie } from '../../componenti/Bottiglie';
 import { AvvisoDiArrivo, Ricetta } from '../../componenti/Distilleria';
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
+import { classeStagione, EtichettaStagione } from '../../componenti/Stagione';
 import { Indicatori, TestataPagina } from '../../componenti/TestataPagina';
 import { PAGINE } from '../../navigazione';
 import {
@@ -70,15 +71,15 @@ export function DettaglioEdizione() {
   };
 
   const prenotate = CANALI.reduce((somma, canale) => somma + edizione.prenotate[canale], 0);
-  // La lavanda è il colore della sola edizione d'estate
-  const stagione = edizioneDellaStagione(edizione.creataIl);
-  const estiva = stagione.includes('estate');
+  // Ogni stagione ha il suo colore: l'alone dietro la bottiglia e il cartellino
+  const stagione = edizioneDellaStagione(edizione.creataIl, edizione.stagione);
 
   return (
-    <section className={estiva ? 'pagina pagina--edizione pagina--estate' : 'pagina pagina--edizione'}>
+    <section className={`pagina pagina--edizione ${classeStagione(edizione.stagione)}`}>
       <title>{`${titolo} · GinVault`}</title>
       <TestataPagina
         ritorno={{ a: PAGINE.edizioni.percorso, testo: 'Tutte le edizioni' }}
+        sopra={<EtichettaStagione stagione={edizione.stagione} />}
         titolo={titolo}
         attacco={
           <>
@@ -114,37 +115,37 @@ export function DettaglioEdizione() {
 
       <div className="contenitore pagina__corpo">
       <AvvisoDiArrivo />
-      <p className="nota tiratura__regola">
-        {numero(edizione.botanicaDisponibileKg)} kg di {edizione.botanicaDiStagione} a {numero(edizione.grammiPerBottiglia)} g
-        per bottiglia fanno {bottiglie(edizione.tiratura)}; il massimo è {TIRATURA_MASSIMA}. Il numero sul
-        cartellino segue la tiratura.
-        {edizione.origineBotanica && (
-          <>
-            {' '}
-            La {edizione.botanicaDiStagione} deve venire da {edizione.origineBotanica}.
-          </>
-        )}
-        {pianoId && (
-          <>
-            {' '}
-            Da dove arrivano i kg lo dice il <Link to={`${PAGINE.piani.percorso}/${pianoId}`}>piano di produzione</Link>.
-          </>
-        )}
-      </p>
 
       <div className="due-colonne">
         <section className="scheda sezione-quote" id="quote" aria-labelledby="quote-titolo">
           <h2 id="quote-titolo">Le quote</h2>
-          <p className="nota">Ogni bottiglia disegnata ne vale {BOTTIGLIE_PER_DISEGNO}.</p>
+          <p className="nota tiratura__regola">
+            {numero(edizione.botanicaDisponibileKg)} kg di {edizione.botanicaDiStagione} a {numero(edizione.grammiPerBottiglia)} g
+            per bottiglia fanno {bottiglie(edizione.tiratura)}; il massimo è {TIRATURA_MASSIMA}. Il numero sul
+            cartellino segue la tiratura.
+            {edizione.origineBotanica && (
+              <>
+                {' '}
+                La {edizione.botanicaDiStagione} deve venire da {edizione.origineBotanica}.
+              </>
+            )}
+            {pianoId && (
+              <>
+                {' '}
+                Da dove arrivano i kg lo dice il <Link to={`${PAGINE.piani.percorso}/${pianoId}`}>piano di produzione</Link>.
+              </>
+            )}
+          </p>
           <QuoteInBottiglie
             key={`quote-${confronto?.giro ?? 0}`}
             quote={edizione.quote}
             prenotate={edizione.prenotate}
             prima={confronto?.prima.quote}
           />
+          <p className="nota spazio-sopra">Ogni bottiglia disegnata ne vale {BOTTIGLIE_PER_DISEGNO}.</p>
           {confronto && <PrimaEDopo key={`confronto-${confronto.giro}`} {...confronto} onChiudi={() => setConfronto(null)} />}
         </section>
-        <aside>
+        <aside className="a-lato-fisso">
           <ModuloRicalcolo edizione={edizione} onRicalcolata={ricalcolata} onRicarica={ricarica} />
         </aside>
       </div>

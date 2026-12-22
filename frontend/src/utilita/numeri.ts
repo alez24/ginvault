@@ -97,26 +97,59 @@ export function ilGiorno(iso: string): string {
   return /^(8|11) /.test(testo) ? `l’${testo}` : `il ${testo}`;
 }
 
+/** La stagione di un'edizione (Stagione di Edizioni): la sceglie il distillatore. */
+export type Stagione = 'PRIMAVERA' | 'ESTATE' | 'AUTUNNO' | 'INVERNO';
+
+export const STAGIONI: Stagione[] = ['PRIMAVERA', 'ESTATE', 'AUTUNNO', 'INVERNO'];
+
+export const NOMI_STAGIONI: Record<Stagione, string> = {
+  PRIMAVERA: 'Primavera',
+  ESTATE: 'Estate',
+  AUTUNNO: 'Autunno',
+  INVERNO: 'Inverno',
+};
+
+/** Come si legge dopo «Edizione»: "d’estate". */
+const DI_STAGIONE: Record<Stagione, string> = {
+  PRIMAVERA: 'di primavera',
+  ESTATE: 'd’estate',
+  AUTUNNO: 'd’autunno',
+  INVERNO: 'd’inverno',
+};
+
 /** La stagione di ogni mese, da gennaio. */
-const STAGIONI = [
-  'd’inverno', 'd’inverno',
-  'di primavera', 'di primavera', 'di primavera',
-  'd’estate', 'd’estate', 'd’estate',
-  'd’autunno', 'd’autunno', 'd’autunno',
-  'd’inverno',
+const STAGIONE_DEL_MESE: Stagione[] = [
+  'INVERNO', 'INVERNO',
+  'PRIMAVERA', 'PRIMAVERA', 'PRIMAVERA',
+  'ESTATE', 'ESTATE', 'ESTATE',
+  'AUTUNNO', 'AUTUNNO', 'AUTUNNO',
+  'INVERNO',
 ];
 
-/**
- * Il nome dell'edizione sull'etichetta, dalla stagione della data:
- * "Edizione d’estate 2026". Stagioni meteorologiche (giugno–agosto è estate),
- * secondo il calendario di Roma.
- */
-export function edizioneDellaStagione(iso: string): string {
+function meseEAnno(iso: string): { mese: number; anno: string } {
   const parti = new Intl.DateTimeFormat('it-IT', { month: 'numeric', year: 'numeric', timeZone: 'Europe/Rome' })
     .formatToParts(new Date(iso));
-  const mese = Number(parti.find((p) => p.type === 'month')?.value);
-  const anno = parti.find((p) => p.type === 'year')?.value;
-  return `Edizione ${STAGIONI[mese - 1]} ${anno}`;
+  return {
+    mese: Number(parti.find((p) => p.type === 'month')?.value),
+    anno: parti.find((p) => p.type === 'year')?.value ?? '',
+  };
+}
+
+/**
+ * La stagione meteorologica di una data (giugno–agosto è estate), secondo il
+ * calendario di Roma: la proposta del modulo, e il nome delle edizioni di prima.
+ */
+export function stagioneDi(iso: string): Stagione {
+  return STAGIONE_DEL_MESE[meseEAnno(iso).mese - 1];
+}
+
+/**
+ * Il nome dell'edizione sull'etichetta: "Edizione d’estate 2026". La stagione
+ * è quella scelta alla creazione; senza (un dato di prima), quella della data.
+ * L'anno è quello dell'annuncio.
+ */
+export function edizioneDellaStagione(iso: string, stagione?: Stagione | null): string {
+  return `Edizione ${DI_STAGIONE[stagione ?? stagioneDi(iso)]} ${meseEAnno(iso).anno}`;
 }
 
 // Gli appuntamenti del club sono in distilleria: le ore sono quelle di Roma

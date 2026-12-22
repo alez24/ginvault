@@ -411,7 +411,7 @@ class IntegrazioneLottiTest {
     private UUID pianoDopoLaConsegnaDiElena(UUID lottoDellaConsegna) {
         UUID edizione = UUID.randomUUID();
         produzione.creaPiano(new NuovoPiano(edizione, UUID.randomUUID(), 2, "lavanda", new BigDecimal("20"),
-                ORIGINE, new BigDecimal("12"), 600));
+                ORIGINE, new BigDecimal("12"), 600, "ESTATE"));
         produzione.registraConsegna(edizione, new ConsegnaArrivata(UUID.randomUUID(), lottoDellaConsegna, "lavanda",
                 ORIGINE, new BigDecimal("12"), new BigDecimal("10.8"), "CONFORME", LocalDate.of(2026, 8, 6)));
         return produzione.piani(edizione).getFirst().id();

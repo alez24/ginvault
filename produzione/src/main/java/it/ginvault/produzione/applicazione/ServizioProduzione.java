@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import it.ginvault.produzione.applicazione.Viste.PianoVista;
+import it.ginvault.produzione.applicazione.Viste.TracciabilitaVista;
 import it.ginvault.produzione.dominio.ConsegnaArrivata;
 import it.ginvault.produzione.dominio.EsitoConsegna;
 import it.ginvault.produzione.dominio.PianoDiProduzione;
@@ -43,7 +44,7 @@ public class ServizioProduzione {
         }
         piani.save(PianoDiProduzione.nuovo(dati.edizioneId(), dati.formulazioneId(), dati.formulazioneVersione(),
                 dati.botanica(), dati.grammiPerBottiglia(), dati.origineRichiesta(), dati.kgPrevisti(),
-                dati.tiraturaPrevista(), orologio.instant()));
+                dati.tiraturaPrevista(), dati.stagione(), orologio.instant()));
         return true;
     }
 
@@ -72,6 +73,16 @@ public class ServizioProduzione {
             return piani.findByEdizioneId(edizioneId).map(PianoVista::di).stream().toList();
         }
         return piani.findAllByOrderByCreatoIlDesc().stream().map(PianoVista::di).toList();
+    }
+
+    /**
+     * Da dove viene la botanica di un'edizione, per l'area soci: formulazione,
+     * lotti con origine ed esito del controllo qualità.
+     */
+    @Transactional(readOnly = true)
+    public TracciabilitaVista tracciabilita(UUID edizioneId) {
+        return piani.findByEdizioneId(edizioneId).map(TracciabilitaVista::di)
+                .orElseThrow(() -> new PianoNonTrovato("Nessun piano di produzione per l'edizione " + edizioneId));
     }
 
     @Transactional(readOnly = true)
