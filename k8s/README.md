@@ -127,20 +127,20 @@ Da PowerShell, nella cartella del progetto:
 
 ```powershell
 # 1) Immagini, costruite DENTRO il nodo Minikube (nessun registry)
-minikube image build -t ginvault/edizioni:0.7 .\edizioni
-minikube image build -t ginvault/ricette:0.2  .\ricette
-minikube image build -t ginvault/pagamenti:0.1 .\pagamenti
-minikube image build -t ginvault/notifiche:0.1 .\notifiche
+minikube image build -t ginvault/edizioni:0.8 .\edizioni
+minikube image build -t ginvault/ricette:0.3  .\ricette
+minikube image build -t ginvault/pagamenti:0.2 .\pagamenti
+minikube image build -t ginvault/notifiche:0.2 .\notifiche
 #    magazzino e produzione hanno bisogno anche del modulo giacenze-api, che sta
 #    fuori dalla loro cartella: un secondo build context con nome, che
 #    minikube image build non sa passare. Si costruiscono con Docker Desktop
 #    e si caricano nel nodo.
-docker build --build-context giacenze-api=giacenze-api -t ginvault/magazzino:0.3 magazzino
-docker build --build-context giacenze-api=giacenze-api -t ginvault/produzione:0.4 produzione
-minikube image load ginvault/magazzino:0.3
-minikube image load ginvault/produzione:0.4
-minikube image build -t ginvault/gateway:0.3  .\gateway
-minikube image build -t ginvault/frontend:0.4 .\frontend   # npm ci, test e build di Vite dentro l'immagine
+docker build --build-context giacenze-api=giacenze-api -t ginvault/magazzino:0.4 magazzino
+docker build --build-context giacenze-api=giacenze-api -t ginvault/produzione:0.5 produzione
+minikube image load ginvault/magazzino:0.4
+minikube image load ginvault/produzione:0.5
+minikube image build -t ginvault/gateway:0.4  .\gateway
+minikube image build -t ginvault/frontend:0.5 .\frontend   # npm ci, test e build di Vite dentro l'immagine
 
 # 2) Namespace e Secret (legge il .env, non stampa i valori)
 .\k8s\crea-secret.ps1
@@ -182,6 +182,58 @@ Elena in [`docs/demo-storia-elena.md`](../docs/demo-storia-elena.md), Giulia in
 **Dopo un riavvio del PC:** Docker Desktop → `minikube start` → `minikube tunnel`
 (da amministratore). Oggetti e dati restano; il gateway riparte senza sessioni
 e con una nuova chiave di firma, quindi va rifatto il login.
+
+### Aggiornare un cluster che gira già
+
+Le immagini di oggi sono `edizioni:0.8`, `pagamenti:0.2`, `notifiche:0.2`,
+`gateway:0.4`, `frontend:0.5`, `ricette:0.3`, `magazzino:0.4` e
+`produzione:0.5` (PR #11-#13: messaggi di pagamento alla versione 2, creazione
+idempotente delle edizioni, controllo dell'Origin sul WebSocket, nessuna
+password di default negli `application.yml`). Prima si costruiscono tutte, con
+i comandi del passo 1 di [Avvio da cluster vuoto](#avvio-da-cluster-vuoto).
+
+**Edizioni, Pagamenti e Notifiche si aggiornano insieme.** Le versioni nuove
+leggono anche i messaggi della versione 1, ma quelle vecchie scartano la 2: se
+uno dei tre resta indietro, `RichiestaPagamento` v2 o `PagamentoRiuscito` v2
+finiscono in `pagamenti.dlt` o in `edizioni.dlt`, e la prenotazione si annulla
+da sola dopo 15 minuti, anche se la carta era buona. Per questo si fermano
+prima tutti e tre, e ripartono già alla versione nuova: i messaggi arrivati
+nel frattempo aspettano nei topic e nelle outbox.
+
+```powershell
+# 1) I tre della SAGA: fermi, poi di nuovo su con le immagini nuove
+kubectl scale deployment/edizioni deployment/pagamenti deployment/notifiche -n ginvault --replicas=0
+kubectl get pods -n ginvault -l 'app.kubernetes.io/name in (edizioni,pagamenti,notifiche)'   # finché risponde "No resources found"
+kubectl apply -n ginvault -f k8s/edizioni.yaml -f k8s/pagamenti.yaml -f k8s/notifiche.yaml
+kubectl rollout status deployment/edizioni -n ginvault
+kubectl rollout status deployment/pagamenti -n ginvault
+kubectl rollout status deployment/notifiche -n ginvault
+
+# 2) Gli altri, due alla volta (ogni pod nuovo parte prima che il vecchio si fermi:
+#    con 8 GiB conviene non raddoppiare tutto insieme). Il gateway riparte senza sessioni
+kubectl apply -n ginvault -f k8s/gateway.yaml -f k8s/frontend.yaml
+kubectl rollout status deployment/gateway -n ginvault
+kubectl rollout status deployment/frontend -n ginvault
+kubectl apply -n ginvault -f k8s/ricette.yaml -f k8s/magazzino.yaml
+kubectl rollout status deployment/ricette -n ginvault
+kubectl rollout status deployment/magazzino -n ginvault
+kubectl apply -n ginvault -f k8s/produzione.yaml
+kubectl rollout status deployment/produzione -n ginvault
+
+# 3) Controlli: niente da cambiare, 19 pod Running, le immagini nuove
+kubectl apply -k k8s/
+kubectl get pods -n ginvault
+kubectl get deploy -n ginvault -o custom-columns='NOME:.metadata.name,IMMAGINE:.spec.template.spec.containers[0].image'
+```
+
+Poi una prenotazione dal browser con la **Visa di prova** (`CARTA_DI_PROVA`)
+deve diventare CONFERMATA, una con la **Carta rifiutata**
+(`CARTA_DI_PROVA_RIFIUTATA`) ANNULLATA, e nei dead letter topic non deve
+arrivare niente di nuovo:
+
+```powershell
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic-partitions 'pagamenti.dlt,edizioni.dlt,notifiche.dlt'   # stessi numeri di prima
+```
 
 ### macOS / Linux
 
@@ -260,7 +312,7 @@ Deployment → ReplicaSet → Pod: il ReplicaSet ricrea il pod se muore.
 
 | | edizioni-db | edizioni | gateway | frontend |
 |---|---|---|---|---|
-| Immagine | `postgres:17-alpine` | `ginvault/edizioni:0.7` | `ginvault/gateway:0.3` | `ginvault/frontend:0.4` (nginx) |
+| Immagine | `postgres:17-alpine` | `ginvault/edizioni:0.8` | `ginvault/gateway:0.4` | `ginvault/frontend:0.5` (nginx) |
 | Repliche | 1 | 1 | 1 (sessione e chiave in memoria) | 2 (solo file statici) |
 | Strategia | `Recreate` (mai due Postgres sullo stesso volume) | `RollingUpdate` | `RollingUpdate` | `RollingUpdate`, `maxSurge 1`, `maxUnavailable 0` |
 | startupProbe | `pg_isready`, fino a 60 s | `/health/liveness`, fino a 2 min | `/health/liveness`, fino a 2 min | nessuna |
@@ -268,8 +320,8 @@ Deployment → ReplicaSet → Pod: il ReplicaSet ricrea il pod se muore.
 | livenessProbe | `pg_isready` | `/health/liveness` (non include il DB) | `/health/liveness` | `GET /` ogni 20 s |
 | Memoria requests / limits | 128 Mi / 512 Mi | 384 Mi / 768 Mi | 384 Mi / 768 Mi | 16 Mi / 64 Mi |
 
-Gli altri servizi Java (ricette 0.2, magazzino 0.3, produzione 0.4, pagamenti
-0.1) e i loro database sono fatti come edizioni ed edizioni-db. Notifiche (0.1,
+Gli altri servizi Java (ricette 0.3, magazzino 0.4, produzione 0.5, pagamenti
+0.2) e i loro database sono fatti come edizioni ed edizioni-db. Notifiche (0.2,
 Node) ha probe sue ([Pagamenti e Notifiche](#pagamenti-e-notifiche-storia-di-giulia)).
 
 - **readiness** fallita: il pod esce dal Service ma non viene riavviato;
@@ -794,7 +846,7 @@ non c'è ancora: [Prerequisiti](#prerequisiti-una-volta-sola).
 **2. Immagini e Secret**, solo se mancano o se il codice è cambiato:
 
 ```powershell
-minikube image ls | Select-String ginvault    # frontend:0.4, gateway:0.3, edizioni:0.7, ricette:0.2, magazzino:0.3, produzione:0.4, pagamenti:0.1, notifiche:0.1
+minikube image ls | Select-String ginvault    # frontend:0.5, gateway:0.4, edizioni:0.8, ricette:0.3, magazzino:0.4, produzione:0.5, pagamenti:0.2, notifiche:0.2
 ```
 
 Per un'immagine che manca, il suo comando di

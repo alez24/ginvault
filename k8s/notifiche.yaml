@@ -4,7 +4,7 @@
 #
 # Tre oggetti, come edizioni.yaml:
 #   1) ConfigMap   -> configurazione non segreta, come variabili d'ambiente
-#   2) Deployment  -> DUE pod con il container ginvault/notifiche:0.1
+#   2) Deployment  -> DUE pod con il container ginvault/notifiche:0.2
 #   3) Service     -> nome DNS stabile "notifiche" (:8086, NOTIFICHE_URI in gateway.yaml)
 #
 # Legge edizioni.eventi e pagamenti.esiti (consumer group "notifiche"), salva
@@ -72,9 +72,9 @@ spec:
       containers:
         - name: notifiche
           # Costruita dentro Minikube:
-          #   minikube image build -t ginvault/notifiche:0.1 .\notifiche
+          #   minikube image build -t ginvault/notifiche:0.2 .\notifiche
           # 0.1 = storia di Giulia: consumer Kafka, avvisi, WebSocket
-          image: ginvault/notifiche:0.1
+          image: ginvault/notifiche:0.2
           imagePullPolicy: Never
           ports:
             - name: http
