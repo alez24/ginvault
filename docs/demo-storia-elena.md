@@ -49,7 +49,8 @@ in [`grpc.md`](grpc.md).
 
 - `minikube tunnel` aperto in una PowerShell **da amministratore**.
 - Un account con **due ruoli**, DISTILLATORE per Marco e RESP_ACQUISTI per Elena.
-  I ruoli si sommano: basta scrivere la stessa identità (ad esempio
+  Si agisce con un ruolo alla volta, da **«Agisci come»** in alto: basta scrivere
+  la stessa identità (ad esempio
   `github:<utente>`) sia in `RUOLI_DISTILLATORE` sia in `RUOLI_RESP_ACQUISTI` del
   `.env`. Poi ricrea il Secret e riavvia il gateway, che legge le variabili solo
   all'avvio:
@@ -89,8 +90,11 @@ quando è partito.
 ## 1. Login
 
 Apri `http://localhost` (non `127.0.0.1`) → **Accedi** → **Accedi con GitHub**.
-**Il mio profilo** mostra i ruoli DISTILLATORE e RESP_ACQUISTI. Il menu ha
-**Formulazioni**, **Edizioni** e **Produzione** per Marco, e **Acquisti** per Elena.
+**Il mio profilo** mostra i ruoli DISTILLATORE e RESP_ACQUISTI. All'accesso si
+agisce come **Distillatore**: il menu ha **Formulazioni**, **Edizioni** e
+**Produzione** per Marco. Per i passi di Elena scegli **Agisci come → Responsabile
+acquisti**, e compare **Acquisti**; per tornare a Marco, **Agisci come →
+Distillatore**. I servizi ricevono solo il ruolo scelto.
 
 ## 2. Marco crea l'edizione: 12 kg → 600 bottiglie
 

@@ -1,6 +1,7 @@
 package it.ginvault.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.csrf;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockOAuth2Login;
 import static org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.springSecurity;
 
@@ -27,6 +28,7 @@ import org.springframework.cloud.gateway.filter.headers.TrustedProxies;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
 import org.springframework.security.config.oauth2.client.CommonOAuth2Provider;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -294,6 +296,88 @@ class GatewaySicurezzaTest {
         assertThat(pathRicevuto.get()).isNull();
     }
 
+    // ---------------------------------------------------------------- ruolo attivo ("Agisci come…")
+
+    @Test
+    void conPiuRuoliIlJwtPortaSoloQuelloDiPartenza() throws Exception {
+        client.mutateWith(utenteGitHub("SOCIO", "DISTILLATORE"))
+                .get().uri("/api/edizioni/me")
+                .exchange()
+                .expectStatus().isOk();
+
+        assertThat(ruoliNelJwt()).containsExactly("DISTILLATORE");
+    }
+
+    @Test
+    void authMeDiceIRuoliAssegnatiEQuelloAttivo() {
+        client.mutateWith(utenteGitHub("SOCIO", "DISTILLATORE"))
+                .get().uri("/auth/me")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.ruoli").isEqualTo(List.of("DISTILLATORE", "SOCIO"))
+                .jsonPath("$.ruoloAttivo").isEqualTo("DISTILLATORE");
+    }
+
+    @Test
+    void daDistillatoreCheAgisceDaSocioIServiziVedonoSoloSocio() throws Exception {
+        // Marco è distillatore e socio, e sceglie "Agisci come socio del club"
+        ResponseCookie sessione = client.mutateWith(utenteGitHub("SOCIO", "DISTILLATORE")).mutateWith(csrf())
+                .post().uri("/auth/ruolo-attivo")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"ruolo\":\"SOCIO\"}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.ruoloAttivo").isEqualTo("SOCIO")
+                .returnResult().getResponseCookies().getFirst("SESSION");
+        assertThat(sessione).isNotNull();
+
+        // Con la stessa sessione prova a creare un'edizione: il JWT porta solo SOCIO,
+        // e Edizioni (@PreAuthorize DISTILLATORE) risponde 403 (EdizioniControllerTest)
+        client.mutateWith(utenteGitHub("SOCIO", "DISTILLATORE")).mutateWith(csrf())
+                .post().uri("/api/edizioni/edizioni")
+                .cookie(sessione.getName(), sessione.getValue())
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange()
+                .expectStatus().isOk();
+
+        assertThat(pathRicevuto.get()).isEqualTo("/edizioni");
+        assertThat(ruoliNelJwt()).containsExactly("SOCIO");
+    }
+
+    @Test
+    void unRuoloNonAssegnatoRisponde403() throws Exception {
+        for (String ruolo : List.of("DISTILLATORE", "ADMIN", "INVENTATO", "")) {
+            client.mutateWith(utenteGitHub("SOCIO")).mutateWith(csrf())
+                    .post().uri("/auth/ruolo-attivo")
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"ruolo\":\"" + ruolo + "\"}")
+                    .exchange()
+                    .expectStatus().isForbidden()
+                    .expectBody().jsonPath("$.title").isEqualTo("Ruolo non assegnato");
+        }
+        // e i servizi continuano a vedere SOCIO
+        client.mutateWith(utenteGitHub("SOCIO")).get().uri("/api/edizioni/me").exchange().expectStatus().isOk();
+        assertThat(ruoliNelJwt()).containsExactly("SOCIO");
+    }
+
+    @Test
+    void laSceltaDelRuoloSenzaTokenCsrfRisponde403() {
+        client.mutateWith(utenteGitHub("SOCIO", "DISTILLATORE"))
+                .post().uri("/auth/ruolo-attivo")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"ruolo\":\"SOCIO\"}")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.ruoloAttivo").doesNotExist();
+    }
+
+    @Test
+    void laSceltaDelRuoloSenzaLoginRisponde401() {
+        client.mutateWith(csrf())
+                .post().uri("/auth/ruolo-attivo")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"ruolo\":\"SOCIO\"}")
+                .exchange()
+                .expectStatus().isUnauthorized();
+    }
+
     // ---------------------------------------------------------------- WebSocket degli avvisi: l'Origin
 
     @Test
@@ -369,6 +453,12 @@ class GatewaySicurezzaTest {
                 .clientRegistration(CommonOAuth2Provider.GITHUB.getBuilder("github")
                         .clientId("test-github").clientSecret("test").build())
                 .oauth2User(new DefaultOAuth2User(autorita, attributi, "id"));
+    }
+
+    /** Il claim "roles" del JWT arrivato al servizio finto. */
+    private List<String> ruoliNelJwt() throws Exception {
+        String autorizzazione = headerRicevuti.get().getFirst(HttpHeaders.AUTHORIZATION);
+        return decoderComeIServizi().decode(autorizzazione.substring("Bearer ".length())).getClaimAsStringList("roles");
     }
 
     private NimbusJwtDecoder decoderComeIServizi() throws Exception {

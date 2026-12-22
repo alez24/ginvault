@@ -123,8 +123,33 @@ cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 | `EDIZIONI_DB_PASSWORD` … `NOTIFICHE_DB_PASSWORD` | sei password a piacere, una per database (per esempio `openssl rand -base64 18`) |
 
 > Per provare tutte e tre le storie con un solo login, metti lo stesso account in
-> `RUOLI_SOCIO`, `RUOLI_DISTILLATORE` e `RUOLI_RESP_ACQUISTI`: i ruoli si sommano.
+> `RUOLI_SOCIO`, `RUOLI_DISTILLATORE` e `RUOLI_RESP_ACQUISTI`. Chi ha più ruoli
+> agisce con uno alla volta: lo sceglie da **«Agisci come»** in alto, e i servizi
+> ricevono solo quello (all'accesso vale il primo tra distillatore, responsabile
+> acquisti, socio, amministratore).
 > Il file `.env` non va mai committato (è nel `.gitignore`).
+
+**Dare un ruolo a ogni compagno.** Ognuno entra con il proprio account, e il
+ruolo glielo dà chi tiene il `.env` dell'installazione (il tuo PC, o quello della
+demo). I passi, senza bisogno di aprire il `.env` di altri:
+
+1. Ogni compagno ti dice la sua identità: per GitHub il **login** (il nome
+   nell'indirizzo del profilo, `https://github.com/<login>`), per Google
+   l'**email** dell'account. Non l'identificativo numerico che si vede in
+   *Il mio profilo* (`github:57813181`): gli elenchi usano login ed email.
+2. Nel tuo `.env` aggiungi l'identità all'elenco del ruolo, separata da virgola
+   dalle altre e senza spazi, per esempio
+   `RUOLI_DISTILLATORE=github:marco-rossi,google:elena.bianchi@gmail.com`.
+   Un compagno può stare in più elenchi.
+3. Solo per Google, se il client OAuth è ancora *in prova* (*Testing*): aggiungi
+   la sua email tra i *Test users* della schermata di consenso, nella Google
+   Cloud Console, altrimenti Google non lo fa entrare.
+4. Fai rileggere gli elenchi al gateway:
+   - Compose: `docker compose up -d gateway`;
+   - Kubernetes: `.\k8s\crea-secret.ps1`, poi
+     `kubectl rollout restart deployment/gateway -n ginvault`.
+5. Il compagno rifà il login (i ruoli si leggono lì) e controlla in *Il mio
+   profilo* di avere i ruoli giusti.
 
 **Se avevi già avviato Compose prima della PR #11.** Postgres legge la password
 solo quando crea il volume, e i tuoi volumi sono stati creati quando la password

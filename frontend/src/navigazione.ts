@@ -1,6 +1,8 @@
 /*
  * Le pagine di GinVault e chi può aprirle. È l'unico punto in cui si decide:
  * lo usano sia il menu (Intestazione) sia le route protette (Protetta).
+ * Conta il ruolo ATTIVO ("Agisci come…"), come nel JWT che il gateway manda ai
+ * servizi: un distillatore che agisce da socio vede l'area soci, non le edizioni.
  *
  * Attenzione: questo nasconde solo ciò che l'utente non può usare. La sicurezza
  * vera è nei servizi (@PreAuthorize sui ruoli del JWT): una chiamata fatta "a
@@ -46,7 +48,26 @@ export function accessibile(utente: Utente | null, pagina: Pagina): boolean {
   if (utente === null) {
     return false;
   }
-  return pagina.ruoli.length === 0 || pagina.ruoli.some((ruolo) => utente.ruoli.includes(ruolo));
+  return pagina.ruoli.length === 0 || pagina.ruoli.some((ruolo) => ruolo === utente.ruoloAttivo);
+}
+
+/** Un ruolo assegnato all'utente con cui aprirebbe la pagina ("Agisci come…"), se c'è. */
+export function ruoloPerAprire(utente: Utente, pagina: Pagina): Ruolo | undefined {
+  return pagina.ruoli?.find((ruolo) => utente.ruoli.includes(ruolo));
+}
+
+/** La prima pagina del menu riservata a un ruolo: dove si va dopo averlo scelto. */
+export function paginaDelRuolo(ruolo: string): Pagina {
+  return MENU.find((pagina) => pagina.ruoli?.some((richiesto) => richiesto === ruolo)) ?? PAGINE.home;
+}
+
+/** La pagina del menu che contiene un percorso (/distilleria/edizioni/42 -> Edizioni). */
+export function paginaDi(percorso: string): Pagina {
+  return (
+    MENU.filter((pagina) => pagina.percorso !== '/')
+      .filter((pagina) => percorso === pagina.percorso || percorso.startsWith(pagina.percorso + '/'))
+      .sort((a, b) => b.percorso.length - a.percorso.length)[0] ?? PAGINE.home
+  );
 }
 
 /** Le voci del menu per questo utente (null = non ha fatto l'accesso). */

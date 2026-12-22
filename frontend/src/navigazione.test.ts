@@ -1,10 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { accessibile, PAGINE, ruoliRichiesti, vociDelMenu } from './navigazione';
+import {
+  accessibile,
+  PAGINE,
+  paginaDelRuolo,
+  paginaDi,
+  ruoliRichiesti,
+  ruoloPerAprire,
+  vociDelMenu,
+} from './navigazione';
 import type { Utente } from './sessione/tipi';
 
+/** Un utente con questi ruoli, che agisce con il primo (come il gateway con un ruolo solo). */
 function utente(...ruoli: string[]): Utente {
-  return { sub: 'github:42', nome: 'Marco', email: null, ruoli };
+  return { sub: 'github:42', nome: 'Marco', email: null, ruoli, ruoloAttivo: ruoli[0] };
+}
+
+function cheAgisceCome(ruoloAttivo: string, ...ruoli: string[]): Utente {
+  return { ...utente(...ruoli), ruoloAttivo };
 }
 
 const etichette = (u: Utente | null) => vociDelMenu(u).map((pagina) => pagina.etichetta);
@@ -25,12 +38,16 @@ describe('menu per ruolo', () => {
     expect(etichette(utente('SOCIO'))).toEqual(['La distilleria', 'Area soci', 'Il mio profilo']);
   });
 
-  it('con più ruoli le voci si sommano, nell’ordine del menu', () => {
-    expect(etichette(utente('SOCIO', 'DISTILLATORE'))).toEqual([
+  it('con più ruoli conta quello attivo: le voci non si sommano', () => {
+    expect(etichette(cheAgisceCome('DISTILLATORE', 'SOCIO', 'DISTILLATORE'))).toEqual([
       'La distilleria',
       'Formulazioni',
       'Edizioni',
       'Produzione',
+      'Il mio profilo',
+    ]);
+    expect(etichette(cheAgisceCome('SOCIO', 'SOCIO', 'DISTILLATORE'))).toEqual([
+      'La distilleria',
       'Area soci',
       'Il mio profilo',
     ]);
@@ -57,6 +74,28 @@ describe('pagine protette', () => {
     expect(accessibile(utente('DISTILLATORE'), PAGINE.acquisti)).toBe(false);
     expect(accessibile(utente('RESP_ACQUISTI'), PAGINE.acquisti)).toBe(true);
     expect(accessibile(utente('RESP_ACQUISTI'), PAGINE.piani)).toBe(false);
+  });
+
+  it('da socio le pagine del distillatore restano chiuse, anche se il ruolo lo ha', () => {
+    const marco = cheAgisceCome('SOCIO', 'SOCIO', 'DISTILLATORE');
+    expect(accessibile(marco, PAGINE.edizioni)).toBe(false);
+    expect(ruoloPerAprire(marco, PAGINE.edizioni)).toBe('DISTILLATORE');
+    expect(ruoloPerAprire(utente('SOCIO'), PAGINE.edizioni)).toBeUndefined();
+  });
+
+  it('dopo il cambio di ruolo si va alla sua pagina', () => {
+    expect(paginaDelRuolo('DISTILLATORE')).toBe(PAGINE.formulazioni);
+    expect(paginaDelRuolo('RESP_ACQUISTI')).toBe(PAGINE.acquisti);
+    expect(paginaDelRuolo('SOCIO')).toBe(PAGINE.soci);
+    expect(paginaDelRuolo('ADMIN')).toBe(PAGINE.home);
+  });
+
+  it('riconosce la pagina del menu da un percorso', () => {
+    expect(paginaDi('/distilleria/edizioni/42')).toBe(PAGINE.edizioni);
+    expect(paginaDi('/soci/edizioni/7')).toBe(PAGINE.soci);
+    expect(paginaDi('/profilo')).toBe(PAGINE.profilo);
+    expect(paginaDi('/')).toBe(PAGINE.home);
+    expect(paginaDi('/sconosciuta')).toBe(PAGINE.home);
   });
 
   it('spiega quale ruolo serve', () => {

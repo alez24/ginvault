@@ -66,7 +66,8 @@ di Pagamenti, il consumer di Notifiche e il protocollo del WebSocket.
   Senza la chiave la prenotazione resta «Pagamento in corso»: pagamenti riprova
   quattro volte e poi manda il comando in `pagamenti.dlt`.
 - Un account con **tre ruoli**: SOCIO per Giulia, DISTILLATORE per Marco e
-  RESP_ACQUISTI per Elena. I ruoli si sommano: la stessa identità (ad esempio
+  RESP_ACQUISTI per Elena. Si agisce con un ruolo alla volta, da **«Agisci
+  come»** in alto: la stessa identità (ad esempio
   `github:<utente>`) in `RUOLI_SOCIO`, `RUOLI_DISTILLATORE` e
   `RUOLI_RESP_ACQUISTI` del `.env`. Poi Secret e gateway, che legge le
   variabili solo all'avvio:
@@ -96,8 +97,9 @@ kubectl logs -n ginvault -l 'app.kubernetes.io/name in (edizioni,pagamenti,notif
 ## 1. Login
 
 Apri `http://localhost` (non `127.0.0.1`) → **Accedi** → **Accedi con GitHub**.
-**Il mio profilo** mostra SOCIO, DISTILLATORE e RESP_ACQUISTI. Nel menu c'è
-anche **Area soci**.
+**Il mio profilo** mostra SOCIO, DISTILLATORE e RESP_ACQUISTI. All'accesso si
+agisce come **Distillatore** (Marco). Per Giulia scegli **Agisci come → Socio del
+club**: nel menu compare **Area soci**, e le pagine del distillatore spariscono.
 
 ## 2. Marco annuncia l'edizione
 
@@ -194,11 +196,19 @@ prenotazione e dell'edizione, nessun dato di Giulia.
 
 ## 6. Elena: la consegna da 10,8 kg, e l'avviso a Giulia
 
-Tieni aperta in una scheda la pagina dell'edizione di Giulia. In un'altra
-scheda, con lo stesso login, fai i passi 3 e 4 della
+Tieni aperta in una scheda la pagina dell'edizione di Giulia, agendo come
+**Socio del club**. Elena lavora in un'**altra sessione**: una finestra anonima
+(Ctrl+Maiusc+N) in cui rifai l'accesso con lo stesso account, oppure l'account
+di un compagno con il ruolo RESP_ACQUISTI. Lì scegli **Agisci come → Responsabile
+acquisti** e fai i passi 3 e 4 della
 [demo di Elena](demo-storia-elena.md#3-elena-ordina-12-kg): ordine da 12 kg ai
 Raccoglitori dell'Alta Val Varaita, poi **Registra la consegna** con
 **10,8** kg.
+
+Il ruolo attivo è della sessione: se cambiassi ruolo in un'altra scheda della
+stessa finestra, anche la scheda di Giulia passerebbe a responsabile acquisti
+(si adegua da sola e propone «Agisci come socio del club»), e i suoi
+aggiornamenti dal vivo si fermerebbero.
 
 Atteso, nella scheda di Giulia e senza ricaricare:
 

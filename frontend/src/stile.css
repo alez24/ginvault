@@ -323,6 +323,37 @@ strong {
   font-weight: 600;
 }
 
+/* "Agisci come…": il ruolo attivo, per chi ne ha più di uno */
+.menu__ruolo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--testo-2);
+  font-size: 0.9rem;
+}
+
+.menu__ruolo select {
+  padding: 0.3rem 1.8rem 0.3rem 0.6rem;
+  border: 1px solid var(--bordo-campo);
+  border-radius: var(--raggio);
+  background: var(--bianco);
+  color: var(--inchiostro);
+  font: inherit;
+  font-weight: 500;
+}
+
+.menu__ruolo select:focus-visible {
+  outline: 2px solid var(--ottone);
+  outline-offset: 2px;
+}
+
+.ruolo__attivo {
+  color: var(--ottone-scuro);
+  font-family: var(--font-testo);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
 @media (min-width: 56rem) {
   .intestazione__interruttore {
     display: none;

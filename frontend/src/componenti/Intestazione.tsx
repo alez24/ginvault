@@ -4,15 +4,16 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { ErroreApi } from '../api/http';
 import logoPng from '../assets/logo.png';
 import logoWebp from '../assets/logo.webp';
-import { vociDelMenu } from '../navigazione';
+import { accessibile, nomeDelRuolo, paginaDelRuolo, paginaDi, vociDelMenu } from '../navigazione';
 import { useSessione } from '../sessione/Sessione';
 import { Avviso } from './Avviso';
 
-/** Il logo, il menu (diverso per ruolo), il nome dell'utente ed "Esci". */
+/** Il logo, il menu (diverso per ruolo), il nome dell'utente, "Agisci come…" ed "Esci". */
 export function Intestazione() {
-  const { stato, utente, esci } = useSessione();
+  const { stato, utente, esci, agisciCome } = useSessione();
   const [menuAperto, setMenuAperto] = useState(false);
   const [erroreUscita, setErroreUscita] = useState<ErroreApi | null>(null);
+  const [cambioInCorso, setCambioInCorso] = useState(false);
   const { pathname } = useLocation();
   const naviga = useNavigate();
 
@@ -20,6 +21,23 @@ export function Intestazione() {
   useEffect(() => {
     setMenuAperto(false);
   }, [pathname]);
+
+  /** Cambia il ruolo attivo; se la pagina aperta non è per il nuovo ruolo, apre quella del ruolo. */
+  async function cambiaRuolo(ruolo: string) {
+    setErroreUscita(null);
+    setCambioInCorso(true);
+    try {
+      await agisciCome(ruolo);
+      const nuovo = utente ? { ...utente, ruoloAttivo: ruolo } : null;
+      if (!accessibile(nuovo, paginaDi(pathname))) {
+        naviga(paginaDelRuolo(ruolo).percorso);
+      }
+    } catch (errore) {
+      setErroreUscita(errore instanceof ErroreApi ? errore : new ErroreApi(0, 'Cambio di ruolo non riuscito'));
+    } finally {
+      setCambioInCorso(false);
+    }
+  }
 
   async function gestisciUscita() {
     setErroreUscita(null);
@@ -67,6 +85,22 @@ export function Intestazione() {
             {utente && (
               <>
                 <span className="menu__nome">{utente.nome ?? 'Il tuo account'}</span>
+                {utente.ruoli.length > 1 && (
+                  <label className="menu__ruolo">
+                    <span className="menu__ruolo-etichetta">Agisci come</span>
+                    <select
+                      value={utente.ruoloAttivo}
+                      disabled={cambioInCorso}
+                      onChange={(evento) => void cambiaRuolo(evento.target.value)}
+                    >
+                      {utente.ruoli.map((ruolo) => (
+                        <option key={ruolo} value={ruolo}>
+                          {nomeDelRuolo(ruolo)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <button type="button" className="pulsante-testo" onClick={gestisciUscita}>
                   Esci
                 </button>

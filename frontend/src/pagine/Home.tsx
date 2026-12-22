@@ -319,6 +319,7 @@ function Azioni() {
 
 function AzioniClub() {
   const { utente } = useSessione();
+  // Basta avere il ruolo: se non è quello attivo, l'area soci offre "Agisci come socio del club"
   if (utente?.ruoli.includes('SOCIO')) {
     return (
       <Link to={PAGINE.soci.percorso} className="pulsante">

@@ -153,7 +153,12 @@ Serve anche un **file `.env`**. Senza, **ogni** comando `docker compose` (anche
    ```
    Un utente può avere più ruoli; chi non è in nessun elenco è **CLIENTE**. I
    ruoli si leggono al login: dopo una modifica riavvia il gateway
-   (`docker compose up -d gateway`) e rifai il login.
+   (`docker compose up -d gateway`) e rifai il login. Con più ruoli si agisce
+   con uno alla volta, il **ruolo attivo**: lo si sceglie da «Agisci come» nel
+   front-end (`POST /auth/ruolo-attivo`, con il token CSRF), il gateway lo tiene
+   nella sessione e accetta solo ruoli assegnati (altrimenti 403), e nel JWT per
+   i servizi mette solo quello. All'accesso vale il primo tra DISTILLATORE,
+   RESP_ACQUISTI, SOCIO, ADMIN.
 5. **Password dei database:** una per ogni `<SERVIZIO>_DB_PASSWORD` (per esempio
    `openssl rand -base64 18`). Le ricevono il container Postgres e il suo
    servizio. Postgres le legge solo quando crea il volume: con volumi creati
