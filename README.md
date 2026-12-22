@@ -14,24 +14,16 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 21">
-  <img src="https://img.shields.io/badge/Spring_Boot-3.5-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot 3.5">
-  <img src="https://img.shields.io/badge/Spring_Cloud_Gateway-2025.0-6DB33F?style=for-the-badge&logo=spring&logoColor=white" alt="Spring Cloud Gateway">
-  <img src="https://img.shields.io/badge/NestJS-12-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS 12">
-  <img src="https://img.shields.io/badge/Node.js-24-5FA04E?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js 24">
-  <br>
-  <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19">
-  <img src="https://img.shields.io/badge/Vite-7-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 7">
-  <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript">
-  <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL 17">
-  <img src="https://img.shields.io/badge/Apache_Kafka-4.3-231F20?style=for-the-badge&logo=apachekafka&logoColor=white" alt="Apache Kafka 4.3">
-  <img src="https://img.shields.io/badge/gRPC-1.85-244C5A?style=for-the-badge" alt="gRPC">
+  <img src="https://img.shields.io/badge/Java_21_%C2%B7_Spring_Boot-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Java 21 e Spring Boot">
+  <img src="https://img.shields.io/badge/NestJS-E0234E?style=for-the-badge&logo=nestjs&logoColor=white" alt="NestJS">
+  <img src="https://img.shields.io/badge/Apache_Kafka-231F20?style=for-the-badge&logo=apachekafka&logoColor=white" alt="Apache Kafka">
+  <img src="https://img.shields.io/badge/gRPC-244C5A?style=for-the-badge" alt="gRPC">
+  <img src="https://img.shields.io/badge/OAuth2_%C2%B7_JWT-000000?style=for-the-badge&logo=jsonwebtokens&logoColor=white" alt="OAuth2 e JWT">
   <br>
   <img src="https://img.shields.io/badge/Docker_Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Compose">
-  <img src="https://img.shields.io/badge/Kubernetes-Minikube-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white" alt="Kubernetes">
-  <img src="https://img.shields.io/badge/Istio-1.31-466BB0?style=for-the-badge&logo=istio&logoColor=white" alt="Istio 1.31">
-  <img src="https://img.shields.io/badge/OAuth2_%C2%B7_JWT-000000?style=for-the-badge&logo=jsonwebtokens&logoColor=white" alt="OAuth2 e JWT">
-  <img src="https://img.shields.io/badge/Stripe-test_mode-635BFF?style=for-the-badge&logo=stripe&logoColor=white" alt="Stripe">
+  <img src="https://img.shields.io/badge/Kubernetes-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white" alt="Kubernetes">
+  <img src="https://img.shields.io/badge/Istio-466BB0?style=for-the-badge&logo=istio&logoColor=white" alt="Istio">
+  <img src="https://img.shields.io/badge/Stripe-635BFF?style=for-the-badge&logo=stripe&logoColor=white" alt="Stripe">
 </p>
 
 ---
