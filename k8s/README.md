@@ -127,7 +127,7 @@ Da PowerShell, nella cartella del progetto:
 
 ```powershell
 # 1) Immagini, costruite DENTRO il nodo Minikube (nessun registry)
-minikube image build -t ginvault/edizioni:0.9 .\edizioni
+minikube image build -t ginvault/edizioni:0.10 .\edizioni
 minikube image build -t ginvault/ricette:0.3  .\ricette
 minikube image build -t ginvault/pagamenti:0.2 .\pagamenti
 minikube image build -t ginvault/notifiche:0.2 .\notifiche
@@ -136,11 +136,11 @@ minikube image build -t ginvault/notifiche:0.2 .\notifiche
 #    minikube image build non sa passare. Si costruiscono con Docker Desktop
 #    e si caricano nel nodo.
 docker build --build-context giacenze-api=giacenze-api -t ginvault/magazzino:0.4 magazzino
-docker build --build-context giacenze-api=giacenze-api -t ginvault/produzione:0.6 produzione
+docker build --build-context giacenze-api=giacenze-api -t ginvault/produzione:0.7 produzione
 minikube image load ginvault/magazzino:0.4
-minikube image load ginvault/produzione:0.6
-minikube image build -t ginvault/gateway:0.5  .\gateway
-minikube image build -t ginvault/frontend:0.7 .\frontend   # npm ci, test e build di Vite dentro l'immagine
+minikube image load ginvault/produzione:0.7
+minikube image build -t ginvault/gateway:0.6  .\gateway
+minikube image build -t ginvault/frontend:0.8 .\frontend   # npm ci, test e build di Vite dentro l'immagine
 
 # 2) Namespace e Secret (legge il .env, non stampa i valori)
 .\k8s\crea-secret.ps1
@@ -185,20 +185,24 @@ e con una nuova chiave di firma, quindi va rifatto il login.
 
 ### Aggiornare un cluster che gira già
 
-Le immagini di oggi sono `edizioni:0.9`, `pagamenti:0.2`, `notifiche:0.2`,
-`gateway:0.5`, `frontend:0.7`, `ricette:0.3`, `magazzino:0.4` e
-`produzione:0.6`. Rispetto alle PR #11-#13 (`edizioni:0.8`, `gateway:0.4`,
+Le immagini di oggi sono `edizioni:0.10`, `pagamenti:0.2`, `notifiche:0.2`,
+`gateway:0.6`, `frontend:0.8`, `ricette:0.3`, `magazzino:0.4` e
+`produzione:0.7`. Rispetto alle PR #11-#13 (`edizioni:0.8`, `gateway:0.4`,
 `frontend:0.5`, `produzione:0.5`: messaggi di pagamento alla versione 2,
 creazione idempotente delle edizioni, controllo dell'Origin sul WebSocket,
 nessuna password di default negli `application.yml`) cambiano:
 
-- `gateway:0.5`: il ruolo attivo («Agisci come…»), il JWT porta solo quello;
-- `edizioni:0.9`: la stagione dell'edizione (con la migrazione delle edizioni
-  che ci sono già) e la conferma della maggiore età per la vendita online;
-- `produzione:0.6`: la tracciabilità dei lotti per l'area soci e il tetto di
-  600 bottiglie producibili (con la migrazione dei piani);
-- `frontend:0.7`: le pagine di tutto questo, e l'impaginazione nuova di area
-  soci, edizione e piano.
+- `gateway:0.6`: il ruolo attivo («Agisci come…»), il JWT porta solo quello,
+  e ogni account è anche CLIENTE;
+- `edizioni:0.10`: la stagione dell'edizione (con la migrazione delle edizioni
+  che ci sono già) e la conferma della maggiore età per ogni acquisto, anche
+  in prelazione;
+- `produzione:0.7`: la tracciabilità dei lotti per l'area soci, anche per il
+  cliente con una prenotazione confermata (tabella `acquisto_confermato`,
+  dagli eventi `PrenotazioneConfermata`), e il tetto di 600 bottiglie
+  producibili (con la migrazione dei piani);
+- `frontend:0.8`: le pagine di tutto questo, «Le tue bottiglie» per il
+  cliente, e l'impaginazione nuova di area soci, edizione e piano.
 
 Le migrazioni partono da sole all'avvio e si possono ripetere. Prima si
 costruiscono tutte le immagini, con i comandi del passo 1 di
@@ -325,7 +329,7 @@ Deployment → ReplicaSet → Pod: il ReplicaSet ricrea il pod se muore.
 
 | | edizioni-db | edizioni | gateway | frontend |
 |---|---|---|---|---|
-| Immagine | `postgres:17-alpine` | `ginvault/edizioni:0.9` | `ginvault/gateway:0.5` | `ginvault/frontend:0.7` (nginx) |
+| Immagine | `postgres:17-alpine` | `ginvault/edizioni:0.10` | `ginvault/gateway:0.6` | `ginvault/frontend:0.8` (nginx) |
 | Repliche | 1 | 1 | 1 (sessione e chiave in memoria) | 2 (solo file statici) |
 | Strategia | `Recreate` (mai due Postgres sullo stesso volume) | `RollingUpdate` | `RollingUpdate` | `RollingUpdate`, `maxSurge 1`, `maxUnavailable 0` |
 | startupProbe | `pg_isready`, fino a 60 s | `/health/liveness`, fino a 2 min | `/health/liveness`, fino a 2 min | nessuna |
@@ -859,7 +863,7 @@ non c'è ancora: [Prerequisiti](#prerequisiti-una-volta-sola).
 **2. Immagini e Secret**, solo se mancano o se il codice è cambiato:
 
 ```powershell
-minikube image ls | Select-String ginvault    # frontend:0.7, gateway:0.5, edizioni:0.9, ricette:0.3, magazzino:0.4, produzione:0.6, pagamenti:0.2, notifiche:0.2
+minikube image ls | Select-String ginvault    # frontend:0.8, gateway:0.6, edizioni:0.10, ricette:0.3, magazzino:0.4, produzione:0.7, pagamenti:0.2, notifiche:0.2
 ```
 
 Per un'immagine che manca, il suo comando di
@@ -1078,7 +1082,7 @@ $b64 = kubectl get secret edizioni-db -n ginvault -o jsonpath='{.data.POSTGRES_U
 | Sintomo | Causa | Rimedio |
 |---|---|---|
 | `ErrImageNeverPull` | Immagine non nel nodo, o tag diverso | `minikube image build ...`; `minikube image ls` |
-| `docker build` di magazzino o produzione: `Could not resolve dependencies` … `it.ginvault:giacenze-api:jar:0.2.0 was not found in https://repo.maven.apache.org/maven2` | Docker riusa il passo `mvn install` di `giacenze-api` (`CACHED`), ma la cache di `/root/.m2` della build non ha più il jar: Maven lo cerca su Maven Central, dove non c'è | La build senza cache: `docker build --no-cache --build-context giacenze-api=giacenze-api -t ginvault/magazzino:0.4 magazzino` (e lo stesso per `produzione:0.6`), poi `minikube image load` |
+| `docker build` di magazzino o produzione: `Could not resolve dependencies` … `it.ginvault:giacenze-api:jar:0.2.0 was not found in https://repo.maven.apache.org/maven2` | Docker riusa il passo `mvn install` di `giacenze-api` (`CACHED`), ma la cache di `/root/.m2` della build non ha più il jar: Maven lo cerca su Maven Central, dove non c'è | La build senza cache: `docker build --no-cache --build-context giacenze-api=giacenze-api -t ginvault/magazzino:0.4 magazzino` (e lo stesso per `produzione:0.7`), poi `minikube image load` |
 | `CreateContainerConfigError` | Manca un Secret o una ConfigMap | `.\k8s\crea-secret.ps1`; `kubectl describe pod` |
 | `CrashLoopBackOff` | L'applicazione termina all'avvio | `kubectl logs -n ginvault <pod> --previous` |
 | Pod `1/2 Running` a lungo | Readiness che fallisce (DB giù?) o sidecar non pronto (istiod?) | `kubectl describe pod`; `kubectl get pods -n istio-system` |

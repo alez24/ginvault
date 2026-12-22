@@ -53,7 +53,7 @@ Al passo 6 Elena sceglie, nel modulo dell'ordine, l'edizione d'estate.
   [`k8s/README.md`](../k8s/README.md#demo-completa), passi 1–4, con queste immagini:
 
   ```powershell
-  minikube image ls | Select-String ginvault    # frontend:0.7, gateway:0.5, edizioni:0.9, ricette:0.3, magazzino:0.4, produzione:0.6, pagamenti:0.2, notifiche:0.2
+  minikube image ls | Select-String ginvault    # frontend:0.8, gateway:0.6, edizioni:0.10, ricette:0.3, magazzino:0.4, produzione:0.7, pagamenti:0.2, notifiche:0.2
   ```
 
 - `minikube tunnel` aperto in una PowerShell **da amministratore**.

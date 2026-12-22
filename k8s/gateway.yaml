@@ -3,7 +3,7 @@
 #
 # Tre oggetti:
 #   1) ConfigMap   -> destinazioni delle route e impostazioni non segrete
-#   2) Deployment  -> il pod con ginvault/gateway:0.5
+#   2) Deployment  -> il pod con ginvault/gateway:0.6
 #   3) Service     -> nome DNS "gateway": lo usano l'Ingress (verso il gateway)
 #                     e i servizi (per scaricare le chiavi pubbliche JWKS)
 #
@@ -75,7 +75,7 @@ spec:
       containers:
         - name: gateway
           # 0.2 = CSRF con cookie XSRF-TOKEN e header X-Forwarded-* verso i servizi
-          image: ginvault/gateway:0.5
+          image: ginvault/gateway:0.6
           imagePullPolicy: Never   # immagine costruita dentro Minikube
           ports:
             - name: http

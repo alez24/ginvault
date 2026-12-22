@@ -40,7 +40,11 @@ e il punto esatto in cui siamo arrivati.
   nell'area soci, conferma della maggiore età e tetto di 600 bottiglie
   producibili (`fd4b634`); lo script dei dati demo (`e80186f`); l'impaginazione
   di home, area soci, edizione e piano (`fd21adf`); tag, deploy e questo file
-  (l'ultimo commit). Il branch porta anche due commit fatti su `main` e mai
+  (`db57562`). Poi le ultime correzioni chieste dall'utente: la conferma della
+  maggiore età per ogni acquisto, anche in prelazione (`8e2ab93`); il cliente
+  in «Agisci come…» per tutti, con la tracciabilità di quello che ha comprato
+  (`13d2634`); id casuali fissi nei dati demo (`bbceda0`); tag, deploy e
+  questo file (l'ultimo commit). Il branch porta anche due commit fatti su `main` e mai
   pushati: l'errore di Maven su `giacenze-api:0.2.0` nei problemi frequenti
   (`2db8810`) e il test del 403 sull'`Origin` del WebSocket con un utente
   loggato (`842a150`).
@@ -50,19 +54,20 @@ e il punto esatto in cui siamo arrivati.
 - **Il cluster gira con il codice di `miglioramenti-demo` (deploy provato il
   22 dicembre).** Prima le immagini delle PR #11-#13, applicate come in
   [«Aggiornare un cluster che gira già»](../k8s/README.md#aggiornare-un-cluster-che-gira-già)
-  (Edizioni, Pagamenti e Notifiche insieme). Poi quelle del branch:
-  `edizioni:0.9`, `produzione:0.6`, `gateway:0.5`, `frontend:0.7`; restano
-  `ricette:0.3`, `magazzino:0.4`, `pagamenti:0.2`, `notifiche:0.2`. 19 pod
-  Running, dead letter topic vuoti.
+  (Edizioni, Pagamenti e Notifiche insieme). Poi quelle del branch, l'ultima
+  volta il 22 dicembre alle 16:30: `edizioni:0.10`, `produzione:0.7`,
+  `gateway:0.6`, `frontend:0.8`; restano `ricette:0.3`, `magazzino:0.4`,
+  `pagamenti:0.2`, `notifiche:0.2`. 19 pod Running, dead letter topic vuoti.
 - **La prova del pagamento è fatta a metà.** La Visa di prova
   (`CARTA_DI_PROVA`, prenotazione `e38da825`, dal browser dell'utente) è
   diventata CONFERMATA, con `RichiestaPagamento` e `PagamentoRiuscito` alla
   versione 2 e niente nei dead letter topic. **La carta rifiutata
   (`CARTA_DI_PROVA_RIFIUTATA` → ANNULLATA) non è ancora stata provata.**
-- **Sul cluster ci sono solo i dati demo** di `k8s/dati-demo.ps1`: le tre
-  storie pronte a partire, la prelazione di Giulia aperta fino al 29 dicembre
-  2026 alle 15:37. Le prenotazioni di prova di prima sono nei backup
-  (`pg_dump`) in `%USERPROFILE%\ginvault-backup`.
+- **Sul cluster ci sono solo i dati demo** di `k8s/dati-demo.ps1`, rilanciato
+  il 22 dicembre alle 16:30 con gli id nuovi: le tre storie pronte a partire,
+  la prelazione di Giulia aperta fino al 29 dicembre 2026 alle 16:30. Le
+  prenotazioni di prova di prima sono nei backup (`pg_dump`) in
+  `%USERPROFILE%\ginvault-backup` (l'ultimo è `20261222-163015`).
 - Sul cluster: 19 pod (2 repliche per ricette, produzione, notifiche e
   frontend), con Istio 1.31.4 (istiod, i sidecar nei microservizi e nel
   front-end, mTLS STRICT tra i sidecar, circuit breaker su edizioni → ricette).
@@ -140,7 +145,11 @@ e il punto esatto in cui siamo arrivati.
 | `fd4b634` (PR #14) | 22 dic | **Funzioni per la demo**: stagione dell'edizione, tracciabilità dei lotti nell'area soci, conferma della maggiore età online, al massimo 600 bottiglie producibili |
 | `e80186f` (PR #14) | 22 dic | **Dati demo**: `k8s/dati-demo.ps1` fa il backup, azzera dati e topic e prepara le tre storie |
 | `fd21adf` (PR #14) | 22 dic | **Estetica**: area soci, edizione e piano usano tutta la larghezza; la home non ripete il menu |
-| ultimo commit (PR #14) | 22 dic | Tag delle immagini, deploy e questo file |
+| `db57562` (PR #14) | 22 dic | Tag delle immagini, deploy e questo file |
+| `8e2ab93` (PR #14) | 22 dic | **Maggiore età**: la conferma serve per ogni acquisto, anche in prelazione |
+| `13d2634` (PR #14) | 22 dic | **Il cliente**: si sceglie da «Agisci come» e vede la tracciabilità di ciò che ha comprato |
+| `bbceda0` (PR #14) | 22 dic | **Dati demo**: id casuali fissi per formulazioni, edizioni ed eventi |
+| ultimo commit (PR #14) | 22 dic | `edizioni:0.10`, `gateway:0.6`, `produzione:0.7`, `frontend:0.8`, deploy, dati demo rilanciati, questo file |
 
 Le PR dalla #1 alla #13 sono unite in `main` con merge commit: quello della
 PR #4 è `3d00b6f`, quello della PR #5 è `7af367a`, quello della PR #6 è
@@ -314,7 +323,7 @@ l'ha provata dal browser.
 | 2 | `fd4b634` | **Funzioni.** Stagione scelta alla creazione dell'edizione (in Edizioni e nel piano di Produzione, con la migrazione dei dati che ci sono già); tracciabilità nell'area soci (`GET /api/produzione/tracciabilita/{edizioneId}`: formulazione, lotti con origine ed esito del controllo qualità); conferma della maggiore età per la vendita online, controllata anche da Edizioni (409 `MAGGIORE_ETA_NON_CONFERMATA`); «bottiglie producibili» al massimo 600 |
 | 3 | `e80186f` | **Dati demo.** `k8s/dati-demo.ps1`: chiede di scrivere AZZERA, fa un `pg_dump` di ogni database fuori dal repository, ferma i servizi, svuota tabelle e topic (così i vecchi eventi non ricreano niente), scrive i dati di partenza con id fissi e fa ripartire tutto. Lanciato due volte di fila sul cluster: stessa fotografia dei dati |
 | 4 | `fd21adf` | **Estetica.** Screenshot di tutte le pagine a 1440 e 390 px, prima e dopo, con un backend finto. La home non ripete il menu; area soci, edizione vista dal socio, dettaglio edizione e piano usano lo spazio a destra |
-| 5 | ultimo commit | **Chiusura.** Test di tutti i servizi, `frontend:0.7`, deploy, questo file |
+| 5 | `db57562` | **Chiusura.** Test di tutti i servizi, `frontend:0.7`, deploy, questo file |
 
 ### Test
 
@@ -335,17 +344,17 @@ magazzino. `frontend:0.7` rifà i test e la build dentro l'immagine.
 ### Scelte prese durante il lavoro
 
 - **Ruolo attivo:** chi ha più ruoli parte da DISTILLATORE, poi RESP_ACQUISTI,
-  SOCIO, ADMIN; chi non è in nessun elenco è CLIENTE. La scelta vale per la
-  sessione.
+  SOCIO, ADMIN, CLIENTE. Ogni account è anche CLIENTE (`13d2634`; prima lo era
+  solo chi non stava in nessun elenco). La scelta vale per la sessione.
 - **Stagione:** se non arriva (eventi vecchi, dati di prima) vale la stagione
   meteorologica della data di creazione, a Roma. Le migrazioni sono in
   `migrazioni/*.sql`, partono a ogni avvio e si possono ripetere.
-- **Tracciabilità:** è per edizione, senza controllare chi ha prenotato; non
-  mostra fornitori né ordini. La vedono SOCIO, DISTILLATORE, RESP_ACQUISTI e
-  ADMIN. Le consegne vecchie con l'origine diversa hanno l'esito «non
-  registrato».
-- **Maggiore età:** solo per la vendita online; la prelazione è dei soci, già
-  noti al club.
+- **Tracciabilità:** è per edizione; non mostra fornitori né ordini. La
+  vedono SOCIO, DISTILLATORE, RESP_ACQUISTI e ADMIN per ogni edizione, e dal
+  `13d2634` il CLIENTE per quelle di cui ha una prenotazione confermata. Le
+  consegne vecchie con l'origine diversa hanno l'esito «non registrato».
+- **Maggiore età:** all'inizio solo per la vendita online; dal `8e2ab93` per
+  ogni acquisto, anche in prelazione.
 - **Dati demo:** scritti con SQL e outbox, perché senza OAuth lo script non ha
   un JWT. Marco parte da zero, Elena dal passo 3 (edizione d'autunno annunciata),
   Giulia dal passo 4 (prelazione aperta, 111 bottiglie già prenotate da 56
@@ -353,11 +362,43 @@ magazzino. `frontend:0.7` rifà i test e la build dentro l'immagine.
 - **Estetica:** nessun colore, font o logo nuovo. Le coppie prima/dopo sono
   fuori dal repository, in `%USERPROFILE%\ginvault-screenshot`.
 
+### Le ultime correzioni (22 dicembre, pomeriggio)
+
+Richiesta dell'utente, sempre sulla PR #14 e senza unirla:
+
+| Commit | Cosa |
+|---|---|
+| `8e2ab93` | **Maggiore età per ogni acquisto.** Edizioni rifiuta ogni prenotazione senza `"maggiorenne": true` (409 `MAGGIORE_ETA_NON_CONFERMATA`), anche quella del socio in prelazione, e registra sempre quando è stata confermata. Il modulo mostra sempre la spunta |
+| `13d2634` | **Il cliente.** Il gateway dà CLIENTE a ogni account, quindi chi ha altri ruoli può sceglierlo da «Agisci come…». Il front-end apre al cliente l'area soci con il nome «Le tue bottiglie»: niente edizioni in prelazione (il motivo `PRELAZIONE`), le regole della vendita online. Produzione legge `PrenotazioneConfermata` da `edizioni.eventi` e tiene chi ha comprato quale edizione (`acquisto_confermato`, con l'id della prenotazione come chiave): `GET /tracciabilita/{edizione}` risponde a un cliente solo con una prenotazione confermata, altrimenti 403 «Tracciabilità riservata» |
+| `bbceda0` | **Id demo realistici.** Formulazioni, edizioni ed eventi dei dati demo hanno UUID v4 casuali e fissi: nella pagina dell'edizione non si legge più «Formulazione n. d1000000» |
+| ultimo commit | Tag, deploy, dati demo rilanciati, questo file |
+
+**La consegna di Elena sull'edizione di Giulia** si fa già, senza modifiche:
+dopo che Giulia ha pagato (bottiglie 112 e 113), Elena in **Acquisti → Nuovo
+ordine** sceglie «Edizione d'estate 2026», non quella d'autunno, ordina 12 kg
+ai Raccoglitori dell'Alta Val Varaita e registra la consegna da 10,8 kg
+conforme. Produzione ricalcola 540, Edizioni porta la tiratura da 600 a 540 e
+Notifiche manda l'avviso a Giulia. `docs/demo-storia-elena.md` e il messaggio
+finale dello script dicono ancora «sull'edizione d'autunno».
+
+| Servizio | Test |
+|---|---|
+| edizioni | 157 |
+| gateway | 47 (un test del login aggiornato: ora i ruoli sono CLIENTE e DISTILLATORE) |
+| produzione | 78 |
+| front-end | 113, `tsc -b`, e i test e la build dentro `frontend:0.8` |
+
+Non toccati, quindi non rilanciati: ricette, magazzino, pagamenti, notifiche.
+Le pagine del cliente sono state guardate con il backend finto (screenshot in
+`%USERPROFILE%\ginvault-screenshot\cliente`). Gli id di fornitori e lotto dei
+campi di Magazzino restano `f0000000-…` e `a0000000-…`: `DatiIniziali` li crea
+solo se mancano, e cambiarli duplicherebbe i dati nei database che ci sono già.
+
 ### Non provato
 
-- I flussi dal browser con il login vero: «Agisci come…», la stagione nel
-  modulo dell'edizione, la tracciabilità e la conferma della maggiore età
-  nell'area soci, le tre storie sui dati demo.
+- I flussi dal browser con il login vero: «Agisci come…» (anche Cliente), la
+  stagione nel modulo dell'edizione, la tracciabilità (anche da cliente) e la
+  conferma della maggiore età nell'area soci, le tre storie sui dati demo.
 - La metà della prova del pagamento con la carta rifiutata.
 
 ## Istio e circuit breaker
