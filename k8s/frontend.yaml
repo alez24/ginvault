@@ -60,7 +60,7 @@ spec:
         - name: frontend
           # Immagine costruita DENTRO Minikube (minikube image build):
           # imagePullPolicy Never = non cercarla su Docker Hub
-          image: ginvault/frontend:0.5
+          image: ginvault/frontend:0.6
           imagePullPolicy: Never
           ports:
             - name: http

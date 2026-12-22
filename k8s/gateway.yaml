@@ -75,7 +75,7 @@ spec:
       containers:
         - name: gateway
           # 0.2 = CSRF con cookie XSRF-TOKEN e header X-Forwarded-* verso i servizi
-          image: ginvault/gateway:0.4
+          image: ginvault/gateway:0.5
           imagePullPolicy: Never   # immagine costruita dentro Minikube
           ports:
             - name: http

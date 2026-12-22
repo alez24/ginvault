@@ -11,6 +11,10 @@ Marco è il mastro distillatore. In questa demo:
 5. con **Ricette spento** la creazione di un'edizione risponde **503** e non
    lascia niente a metà; riacceso Ricette, la stessa richiesta va a buon fine.
 
+Con i dati demo ([`k8s/dati-demo.ps1`](../k8s/README.md#dati-demo)) il catalogo
+di Ricette ha solo le due formulazioni già usate delle altre storie: Marco
+parte da zero.
+
 Le chiamate passano tutte dal gateway (`http://localhost`), come quelle del
 front-end: sessione di login, JWT verso i servizi, CSRF. La stessa storia fatta
 dalle pagine del front-end è nella "Demo completa" di
@@ -121,6 +125,8 @@ Atteso:
 const e = await api('POST', '/api/edizioni/edizioni', {
   formulazione: { id: f.id, versione: 2 },
   botanicaDisponibileKg: 12,
+  origineBotanica: 'Alta Val Varaita (Alpi Cozie)',
+  stagione: 'ESTATE',
   quote: { SOCI: 300, BAR: 150, ONLINE: 150 },
 });
 
@@ -208,6 +214,8 @@ Di nuovo nella console:
 const nuovaEdizione = {
   formulazione: { id: f2.id, versione: 1 },
   botanicaDisponibileKg: 9,
+  origineBotanica: 'Alta Val Varaita (Alpi Cozie)',
+  stagione: 'ESTATE',
   quote: { SOCI: 300, BAR: 150, ONLINE: 150 },
 };
 await api('POST', '/api/edizioni/edizioni', nuovaEdizione);
@@ -288,6 +296,7 @@ quindi le NetworkPolicy non lo bloccano.
 
 ## Ripetere la demo
 
-Basta rifare i passi dalla console: ogni giro crea formulazioni ed edizioni
+Per ripartire puliti: `.\k8s\dati-demo.ps1` ([Dati demo](../k8s/README.md#dati-demo)).
+Altrimenti basta rifare i passi dalla console: ogni giro crea formulazioni ed edizioni
 nuove, con id nuovi. Se la sessione scade, le chiamate rispondono 401: rifai il
 login da `http://localhost/login` e reincolla la funzione `api`.

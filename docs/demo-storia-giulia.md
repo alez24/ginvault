@@ -39,6 +39,12 @@ Elena: consegna ridotta ─► ... ─► edizioni.eventi          TiraturaRidot
 I formati sono in [`eventi.md`](eventi.md): la busta, i comandi e gli esiti
 di Pagamenti, il consumer di Notifiche e il protocollo del WebSocket.
 
+**Con i dati demo** ([`k8s/dati-demo.ps1`](../k8s/README.md#dati-demo))
+l'edizione d'estate è già annunciata e in prelazione per 7 giorni, con
+l'antefatto delle 111 bottiglie: dopo il login, in **Area soci** si apre
+«Edizione d'estate» e si salta al [passo 4](#4-giulia-prova-la-carta-rifiutata).
+Al passo 6 Elena sceglie, nel modulo dell'ordine, l'edizione d'estate.
+
 ## Prerequisiti
 
 - Stack Compose spento (`docker compose down`): il front-end di Compose e
@@ -296,7 +302,9 @@ scadenza, Edizioni chiede il rimborso a Pagamenti (lo provano
 
 ## Ripetere la demo
 
-Ogni giro ha bisogno di una formulazione nuova: Edizioni accetta una sola
+Per ripartire puliti: `.\k8s\dati-demo.ps1` ([Dati demo](../k8s/README.md#dati-demo))
+riprepara l'edizione d'estate con l'antefatto, e Giulia può prenotare di nuovo.
+Senza lo script, ogni giro ha bisogno di una formulazione nuova: Edizioni accetta una sola
 edizione per versione di formulazione. Su un'edizione nuova Giulia può
 prenotare di nuovo, e l'antefatto si rilancia con il nuovo id. Il limite di 2
 bottiglie vale per persona e per edizione: sulla stessa edizione, con la 112 e

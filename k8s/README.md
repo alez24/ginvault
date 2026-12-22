@@ -269,6 +269,7 @@ Linux va verificato che `minikube tunnel` porti `http://localhost` all'Ingress.
 | `networkpolicy-*.yaml` | Le dieci NetworkPolicy ([NetworkPolicy](#networkpolicy)) |
 | `kustomization.yaml` | Elenco dei file: `kubectl apply -k k8s/` li applica tutti |
 | `crea-secret.ps1` | Secret `gateway-segreti` e `pagamenti-stripe` (dal `.env`) e i sei `<servizio>-db` (password casuali). I Secret non stanno in nessun file del repository |
+| `dati-demo.ps1`, `dati-demo/` | Azzera i dati e prepara le tre storie, dopo un backup ([Dati demo](#dati-demo)) |
 | `istio/installazione.yaml` | Configurazione per `istioctl install`: profilo minimal, risorse ridotte (non è in nessun kustomization) |
 | `istio/sidecar.yaml` | Sidecar `default`: ogni Envoy conosce solo i Service di ginvault e istiod |
 | `istio/peer-authentication.yaml` | mTLS `STRICT`; la porta 8080 di frontend e gateway accetta anche l'Ingress in chiaro |
@@ -926,6 +927,68 @@ DISTILLATORE e RESP_ACQUISTI).
 
 **7. Fine.** **Esci** nel menu; Ctrl+C nel PowerShell del tunnel;
 `minikube stop` (oggetti e dati restano).
+
+## Dati demo
+
+Prima della demo d'esame, per partire puliti: lo script cancella i dati di
+GinVault sul cluster e prepara le tre storie. Chiede di scrivere `AZZERA`, e
+prima di toccare qualcosa salva un `pg_dump` di ogni database fuori dal repo.
+
+```powershell
+.\k8s\dati-demo.ps1                 # chiede la conferma; -Conferma la salta
+.\k8s\dati-demo.ps1 -SoloBackup     # solo il backup, nessun dato cambia
+```
+
+Cosa fa, in ordine:
+
+1. controlla che `kubectl` punti a `minikube`, che database e Kafka siano pronti
+   e che Edizioni sia almeno alla 0.9 (serve la colonna `stagione`);
+2. salva i 6 database in `%USERPROFILE%\ginvault-backup\<data-ora>\<servizio>.dump`
+   (`pg_dump -Fc`), e si ferma se un file è vuoto;
+3. ferma i 6 servizi con un database (`replicas: 0`) e aspetta che i pod
+   spariscano: mentre cancella nessuno scrive righe o eventi;
+4. svuota tutte le tabelle (`TRUNCATE ... RESTART IDENTITY CASCADE`);
+5. svuota tutti i topic con `kafka-delete-records`, fino alla fine di ogni
+   partizione;
+6. scrive i dati di partenza, con id fissi (`k8s/dati-demo/*.sql` e
+   l'antefatto di Giulia);
+7. fa ripartire i servizi con le repliche di prima, e aspetta la catena:
+   Edizioni pubblica le due `EdizioneCreata` dall'outbox, Produzione ne fa i
+   piani, Notifiche impara le edizioni, Magazzino ricrea fornitori e lotto dei
+   campi;
+8. stampa la «fotografia» del risultato (conteggi e dati, senza orari) e la
+   salva accanto al backup. Due giri di fila danno la stessa fotografia.
+
+Da dove parte ogni storia:
+
+| Storia | Dati preparati | Si comincia da |
+|---|---|---|
+| [Marco](../docs/demo-storia-marco.md) | niente: catalogo vuoto | il passo 1, crea la sua formulazione |
+| [Elena](../docs/demo-storia-elena.md) | l'edizione d'autunno annunciata: 12 kg, 600 bottiglie, il suo piano; fornitori e lotto dei campi | il passo 3, l'ordine da 12 kg |
+| [Giulia](../docs/demo-storia-giulia.md) | l'edizione d'estate in prelazione per 7 giorni, con l'antefatto delle 111 bottiglie | il passo 4, la carta rifiutata |
+
+La prelazione dura 7 giorni da quando gira lo script: va lanciato nella
+settimana della demo, meglio la mattina stessa. Gateway, front-end, Secret e
+sessioni non si toccano: dopo, il login resta valido.
+
+**Perché si svuotano anche i topic.** I consumer ripartono dall'offset salvato,
+ma con `auto-offset-reset: earliest` (e `fromBeginning` in Notifiche) un gruppo
+senza offset, o con l'offset scaduto dopo 7 giorni, rilegge il topic dall'inizio.
+Con le tabelle `evento_elaborato` vuote, i vecchi `EdizioneCreata` e
+`ConsegnaRegistrata` ricreerebbero piani e avvisi di edizioni cancellate.
+`kafka-delete-records` sposta l'inizio di ogni partizione alla fine: i vecchi
+messaggi non si possono più leggere, i topic e le loro configurazioni restano.
+
+**Rimettere un backup**, a servizio fermo (esempio con edizioni):
+
+```powershell
+kubectl scale deployment/edizioni -n ginvault --replicas=0
+$pod = kubectl get pod -n ginvault -l app.kubernetes.io/name=edizioni-db -o jsonpath='{.items[0].metadata.name}'
+Set-Location $env:USERPROFILE\ginvault-backup\<data-ora>     # kubectl cp vuole un percorso locale relativo
+kubectl cp edizioni.dump ginvault/${pod}:/tmp/edizioni.dump
+kubectl exec -n ginvault $pod -- pg_restore -U edizioni -d edizioni --clean --if-exists /tmp/edizioni.dump
+kubectl scale deployment/edizioni -n ginvault --replicas=1
+```
 
 ## Demo per l'esame
 

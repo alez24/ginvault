@@ -30,6 +30,11 @@ Elena: Registra la consegna ──► magazzino outbox ──► magazzino.event
                                        edizioni outbox ──► edizioni.eventi    TiraturaRidotta
 ```
 
+**Con i dati demo** ([`k8s/dati-demo.ps1`](../k8s/README.md#dati-demo)) l'edizione
+d'autunno è già annunciata (12 kg, 600 bottiglie, il suo piano): dopo il login
+si salta al [passo 3](#3-elena-ordina-12-kg). Nel modulo dell'ordine c'è anche
+l'edizione d'estate di Giulia: si sceglie quella d'autunno.
+
 Ogni servizio scrive i suoi eventi nella tabella `outbox` del suo database,
 nella stessa transazione del cambiamento, e un publisher li manda a Kafka. Ogni
 consumer segna gli eventi già elaborati nella tabella `evento_elaborato`.
@@ -103,8 +108,8 @@ Distillatore**. I servizi ricevono solo il ruolo scelto.
    **Registra la formulazione**.
 2. Sulla versione 1: **Scegli questa versione** → **Sì, scegli questa**.
 3. Nel modulo **Crea l'edizione**:
-   - **Stagione dell'edizione** `Estate` (propone quella di oggi; sotto si
-     legge il nome sull'etichetta, «Edizione d'estate 2026»);
+   - **Stagione dell'edizione** `Autunno` (propone quella di oggi; sotto si
+     legge il nome sull'etichetta, «Edizione d'autunno 2026»);
    - **Kg di lavanda disponibili** `12` (l'anteprima dice 600 bottiglie:
      12 000 g / 20 g);
    - **Origine della lavanda** `Alta Val Varaita (Alpi Cozie)`;
@@ -403,7 +408,7 @@ const f = await api('POST', '/api/ricette/formulazioni', { nome: `Gin alla lavan
   dosi: [{ botanica: 'ginepro', grammiPerBottiglia: 25 }, { botanica: 'lavanda', grammiPerBottiglia: 20 }, { botanica: 'coriandolo', grammiPerBottiglia: 5 }] });
 await api('POST', `/api/ricette/formulazioni/${f.id}/scelta`, { versione: 1 });
 const e = await api('POST', '/api/edizioni/edizioni', { formulazione: { id: f.id, versione: 1 },
-  botanicaDisponibileKg: 12, origineBotanica: ORIGINE, stagione: 'ESTATE', quote: { SOCI: 300, BAR: 150, ONLINE: 150 } });
+  botanicaDisponibileKg: 12, origineBotanica: ORIGINE, stagione: 'AUTUNNO', quote: { SOCI: 300, BAR: 150, ONLINE: 150 } });
 
 // Il piano arriva con EdizioneCreata (un secondo dopo): 12 kg previsti e disponibili, 600 bottiglie
 const [piano] = await api('GET', `/api/produzione/piani?edizione=${e.id}`);
@@ -459,8 +464,10 @@ trasforma il percorso in `C:/Program Files/Git/opt/...`. Usa PowerShell.
 
 ## Ripetere la demo
 
-Ogni giro crea formulazione, edizione, piano e ordini nuovi, con id nuovi. Cosa
-cambia dal secondo giro:
+Per ripartire puliti: `.\k8s\dati-demo.ps1` ([Dati demo](../k8s/README.md#dati-demo))
+cancella tutto e riprepara l'edizione d'autunno. Senza lo script, ogni giro crea
+formulazione, edizione, piano e ordini nuovi, con id nuovi. Cosa cambia dal
+secondo giro:
 
 - nei topic ci sono anche i messaggi dei giri prima, e gli offset del passo 7
   sono più alti;

@@ -94,7 +94,7 @@ spec:
           #   docker build --build-context giacenze-api=giacenze-api -t ginvault/produzione:0.5 produzione
           #   minikube image load ginvault/produzione:0.5
           # 0.3 = AnnullaRiserva (giacenze-api 0.2.0)
-          image: ginvault/produzione:0.5
+          image: ginvault/produzione:0.6
           imagePullPolicy: Never
           ports:
             - name: http

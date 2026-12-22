@@ -109,7 +109,7 @@ spec:
           #       TiraturaAumentata e RicalcoloRifiutato
           # 0.6 = storia di Giulia: prelazione, prenotazioni, SAGA del pagamento
           #       (pagamenti.comandi -> pagamenti.esiti), numeri di bottiglia
-          image: ginvault/edizioni:0.8
+          image: ginvault/edizioni:0.9
           imagePullPolicy: Never
           ports:
             - name: http
