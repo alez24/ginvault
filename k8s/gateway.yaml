@@ -3,7 +3,7 @@
 #
 # Tre oggetti:
 #   1) ConfigMap   -> destinazioni delle route e impostazioni non segrete
-#   2) Deployment  -> il pod con ginvault/gateway:0.4
+#   2) Deployment  -> il pod con ginvault/gateway:0.5
 #   3) Service     -> nome DNS "gateway": lo usano l'Ingress (verso il gateway)
 #                     e i servizi (per scaricare le chiavi pubbliche JWKS)
 #
