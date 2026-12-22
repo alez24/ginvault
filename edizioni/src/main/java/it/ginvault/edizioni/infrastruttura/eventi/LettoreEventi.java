@@ -195,10 +195,12 @@ class LettoreEventi {
      * dell'addebito presso il provider, una stringa opaca per Edizioni. Nella v1
      * il campo si chiamava riferimentoStripe (@JsonAlias): la v2 lo ha
      * rinominato perché il modello di Stripe resta dentro Pagamenti.
+     * carta ("Visa •••• 4242", per la ricevuta) è un campo in più della v2,
+     * facoltativo: manca negli esiti scritti prima del modulo di pagamento.
      */
     record PagamentoRiuscito(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
                              Long importoCentesimi, String valuta,
-                             @JsonAlias("riferimentoStripe") String riferimentoProvider) {
+                             @JsonAlias("riferimentoStripe") String riferimentoProvider, String carta) {
     }
 
     /**

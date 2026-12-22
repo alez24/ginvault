@@ -838,3 +838,64 @@
   font-size: 0.92rem;
   font-weight: 400;
 }
+
+/* ---- il modulo della carta (Stripe Payment Element) e la modalità test ---- */
+
+.modulo-carta {
+  margin: 1rem 0 0;
+}
+
+/* L'iframe di Stripe prende tutta la larghezza; prima che sia pronto non occupa spazio */
+.modulo-carta__campi {
+  min-height: 0;
+}
+
+.modulo-carta__campi:not(:empty) {
+  margin-top: 0.35rem;
+}
+
+/* Discreto: un riquadro tratteggiato, piccolo, sotto la carta */
+.modalita-test {
+  margin: 1rem 0 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px dashed var(--bordo-campo);
+  border-radius: var(--raggio);
+  color: var(--testo-2);
+  font-size: 0.9rem;
+}
+
+.modalita-test__titolo {
+  margin: 0 0 0.4rem;
+  color: var(--inchiostro);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.modalita-test__carte {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+}
+
+.modalita-test__carte > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+
+.modalita-test__carte dt {
+  color: var(--inchiostro);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.modalita-test__carte dd {
+  margin: 0;
+}
+
+.modalita-test__nota {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+}

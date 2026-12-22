@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import type { Edizione } from './edizioni';
 import {
-  carta,
   estiva,
   fase,
   nomeEdizione,
@@ -19,7 +18,6 @@ const REGOLE: RegoleDiVendita = {
   prezzoSoci: 45,
   prezzoOnline: 52,
   minutiPerPagare: 15,
-  metodiDiPagamento: ['CARTA_DI_PROVA', 'CARTA_DI_PROVA_RIFIUTATA'],
 };
 
 type PerPossibilita = Pick<Edizione, 'id' | 'stato' | 'quote' | 'prenotate'>;
@@ -79,7 +77,7 @@ describe('a che punto è una prenotazione (fase)', () => {
   });
 
   it('in pagamento appena parte la richiesta, anche oltre la scadenza: decide la SAGA', () => {
-    const pagamento = { metodo: 'CARTA_DI_PROVA', richiestoIl: '2026-06-02T09:14:00Z', riferimento: null, confermataIl: null };
+    const pagamento = { richiestoIl: '2026-06-02T09:14:00Z', riferimento: null, carta: null, confermataIl: null };
     expect(fase(prenotazione({ pagamento }), prima)).toBe('IN_PAGAMENTO');
     expect(fase(prenotazione({ pagamento }), dopo)).toBe('IN_PAGAMENTO');
   });
@@ -150,14 +148,6 @@ describe('parole dell’area soci', () => {
     expect(numeriBottiglie([112])).toBe('n. 112');
     expect(numeriBottiglie([112, 113])).toBe('n. 112 e 113');
     expect(numeriBottiglie([110, 111, 112])).toBe('n. 110, 111 e 112');
-  });
-
-  it('le carte di prova del menu, e un nome comunque per le altre', () => {
-    expect(carta('CARTA_DI_PROVA').nome).toBe('Visa di prova');
-    expect(carta('CARTA_DI_PROVA_RIFIUTATA').nome).toBe('Carta rifiutata');
-    // le prenotazioni pagate prima della versione 2 hanno ancora l'id di Stripe
-    expect(carta('pm_card_visa').nome).toBe('Visa di prova');
-    expect(carta('ALTRA_CARTA')).toEqual({ nome: 'ALTRA_CARTA', aiuto: 'Carta di prova.' });
   });
 
   it('il nome dell’edizione dalla stagione dell’annuncio, la lavanda solo d’estate', () => {

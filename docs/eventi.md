@@ -364,17 +364,21 @@ vedi [sotto](#la-saga-in-edizioni)). Pagamenti addebita con Stripe in
 modalità test, dal server.
 
 **Stripe resta dentro Pagamenti.** Verso Stripe Pagamenti è *Conformist*: ne
-accetta il modello (PaymentIntent, `pm_card_visa`, `pi_...`), ma solo
-all'interno, nell'adapter `PagamentiStripe`. Comandi ed esiti parlano il
-linguaggio di GinVault: il metodo di pagamento è `CARTA_DI_PROVA` o
-`CARTA_DI_PROVA_RIFIUTATA`, e il riferimento dell'operazione presso il provider
-è una stringa opaca, `riferimentoProvider`. Per questo `RichiestaPagamento`,
-`PagamentoRiuscito` e `RimborsoEseguito` sono alla **versione 2** (vedi
-[Le versioni dei messaggi di pagamento](#le-versioni-dei-messaggi-di-pagamento)).
+accetta il modello (PaymentIntent, ConfirmationToken, `pi_...`), ma solo
+all'interno, nell'adapter `PagamentiStripe`. La carta si scrive nel **modulo di
+pagamento** del browser (lo Stripe Payment Element, solo carte): il numero non
+passa mai da GinVault, e il modulo crea un riferimento usabile una volta (un
+ConfirmationToken, `ctoken_...`). Il front-end lo manda a Edizioni come
+`metodoPagamento`, e per Edizioni è una **stringa opaca**: non sa che è di
+Stripe, la mette nel comando così com'è. Gli esiti parlano il linguaggio di
+GinVault: il riferimento dell'operazione presso il provider è una stringa
+opaca, `riferimentoProvider`. Per questo `RichiestaPagamento` è alla
+**versione 3**, `PagamentoRiuscito` e `RimborsoEseguito` alla **versione 2**
+(vedi [Le versioni dei messaggi di pagamento](#le-versioni-dei-messaggi-di-pagamento)).
 
 | Messaggio | Topic | Chi lo scrive | Quando |
 |---|---|---|---|
-| `RichiestaPagamento` (comando) | `pagamenti.comandi` | Edizioni | Giulia sceglie la carta e chiede di pagare (`POST /prenotazioni/{id}/pagamento`) |
+| `RichiestaPagamento` (comando) | `pagamenti.comandi` | Edizioni | Giulia inserisce la carta e chiede di pagare (`POST /prenotazioni/{id}/pagamento`) |
 | `RichiestaRimborso` (comando) | `pagamenti.comandi` | Edizioni | un pagamento riuscito è arrivato quando la prenotazione era già annullata (scaduta o rifiutata) |
 | `PagamentoRiuscito` | `pagamenti.esiti` | Pagamenti | Stripe ha addebitato l'importo |
 | `PagamentoFallito` | `pagamenti.esiti` | Pagamenti | la carta è rifiutata, chiede il 3D Secure o Stripe non accetta la richiesta |
@@ -389,13 +393,13 @@ messaggi della stessa prenotazione restano in ordine (il rimborso dopo il suo
 pagamento). Gli importi sono interi, **in centesimi**: 2 bottiglie a 45,00
 euro = `9000`.
 
-### `RichiestaPagamento` v2 (pagamenti.comandi)
+### `RichiestaPagamento` v3 (pagamenti.comandi)
 
 ```json
 {
   "eventId": "7d1f0c2e-3b4a-4c5d-8e6f-9a0b1c2d3e4f",
   "tipo": "RichiestaPagamento",
-  "versione": 2,
+  "versione": 3,
   "occorsoIl": "2026-08-01T09:05:00Z",
   "payload": {
     "prenotazioneId": "a0000000-0000-4000-8000-000000000001",
@@ -403,7 +407,7 @@ euro = `9000`.
     "acquirente": "github:1234567",
     "importoCentesimi": 9000,
     "valuta": "eur",
-    "metodo": "CARTA_DI_PROVA",
+    "metodoPagamento": "ctoken_1QxYzAbCdEfGh",
     "descrizione": "GinVault: 2 bottiglie dell'edizione d'estate"
   }
 }
@@ -414,7 +418,7 @@ euro = `9000`.
 | `acquirente` | il `sub` di chi ha prenotato. Resta in GinVault: al provider vanno solo `prenotazioneId` ed `edizioneId` (metadata) |
 | `importoCentesimi` | intero maggiore di zero: `9000.5` è un comando non valido |
 | `valuta` | codice ISO di 3 lettere, minuscolo (`eur`) |
-| `metodo` | il metodo di pagamento di GinVault: `CARTA_DI_PROVA` riesce, `CARTA_DI_PROVA_RIFIUTATA` è rifiutata. Un altro valore: comando non valido (`pagamenti.dlt`) |
+| `metodoPagamento` | il riferimento creato dal modulo di pagamento nel browser, opaco per Edizioni: solo lettere, cifre e `_`, al più 255 caratteri (lo controlla anche Edizioni, 400). Vale **una volta sola** e scade dopo 12 ore: Edizioni non lo salva nella prenotazione. Pagamenti conferma con quello il PaymentIntent (`confirmation_token`, solo carte, `error_on_requires_action`) |
 | `descrizione` | facoltativa, al più 200 caratteri: compare nello storico del provider |
 
 ### `RichiestaRimborso` v1 (pagamenti.comandi)
@@ -460,6 +464,12 @@ riceve è una stringa opaca, da riportare a chi gestisce i pagamenti (con Stripe
 è l'id del PaymentIntent, da cercare nella sua dashboard). Edizioni conferma la
 prenotazione e assegna i numeri di bottiglia.
 
+`carta` è un campo in più, **facoltativo**: la carta come si legge su una
+ricevuta, `"Visa •••• 4242"` (marca e ultime 4 cifre, mai il numero intero).
+Edizioni la mostra nella pagina finale della prenotazione. Manca negli esiti
+scritti prima del modulo di pagamento: chi lo legge non deve pretenderlo. Un
+campo in più e facoltativo non cambia la versione.
+
 ### `PagamentoFallito` v1 (pagamenti.esiti)
 
 Solo il `payload` (la busta è come sopra):
@@ -478,7 +488,7 @@ Solo il `payload` (la busta è come sopra):
 
 | Campo | Significato |
 |---|---|
-| `motivo` | nel linguaggio di GinVault: `CARTA_RIFIUTATA` (la banca rifiuta l'addebito), `AUTENTICAZIONE_RICHIESTA` (la carta chiede il 3D Secure, che un pagamento dal server non può fare), `RICHIESTA_NON_VALIDA` (il provider non accetta la richiesta) |
+| `motivo` | nel linguaggio di GinVault: `CARTA_RIFIUTATA` (la banca rifiuta l'addebito), `AUTENTICAZIONE_RICHIESTA` (la carta chiede il 3D Secure, che GinVault non gestisce: il pagamento parte dal server, quando il browser ha già lasciato il modulo), `RICHIESTA_NON_VALIDA` (il provider non accetta la richiesta, per esempio un riferimento della carta scaduto o già usato) |
 | `codice` | il codice tecnico del provider, opaco, solo per i log (con Stripe il `decline_code` o il `code`) |
 | `spiegazione` | in italiano, per l'avviso a chi ha prenotato |
 
@@ -511,22 +521,26 @@ Qui `riferimentoProvider` è l'id del rimborso presso il provider (con Stripe
 Fino alla PR #10 `RichiestaPagamento`, `PagamentoRiuscito` e `RimborsoEseguito`
 erano alla versione 1, che faceva uscire il modello di Stripe da Pagamenti:
 `metodo` era l'id di Stripe (`pm_card_visa`, `pm_card_chargeDeclined`) e il
-riferimento si chiamava `riferimentoStripe`. La versione 2 cambia solo questo:
+riferimento si chiamava `riferimentoStripe`. La versione 2 ha cambiato solo
+questo. Con il modulo di pagamento (dicembre 2026) il menu delle due carte di
+prova non c'è più, e `RichiestaPagamento` è passata alla versione 3:
 
-| Messaggio | v1 | v2 |
-|---|---|---|
-| `RichiestaPagamento` | `metodo`: `pm_card_visa`, `pm_card_chargeDeclined` | `metodo`: `CARTA_DI_PROVA`, `CARTA_DI_PROVA_RIFIUTATA` |
-| `PagamentoRiuscito` | `riferimentoStripe` | `riferimentoProvider` |
-| `RimborsoEseguito` | `riferimentoStripe` | `riferimentoProvider` |
+| Messaggio | v1 | v2 | v3 |
+|---|---|---|---|
+| `RichiestaPagamento` | `metodo`: `pm_card_visa`, `pm_card_chargeDeclined` | `metodo`: `CARTA_DI_PROVA`, `CARTA_DI_PROVA_RIFIUTATA` | `metodoPagamento`: il riferimento opaco del modulo (`ctoken_...`) |
+| `PagamentoRiuscito` | `riferimentoStripe` | `riferimentoProvider` (+ `carta`, facoltativo) | — |
+| `RimborsoEseguito` | `riferimentoStripe` | `riferimentoProvider` | — |
 
 Un campo con un altro significato o un altro nome è un cambiamento
 incompatibile, quindi `versione` + 1 (vedi [Formato dei messaggi](#formato-dei-messaggi)).
-I produttori scrivono la v2; i consumer leggono **tutte e due** le versioni,
-così un messaggio v1 rimasto nel topic, o scritto da un servizio non ancora
-aggiornato, si elabora lo stesso:
+I produttori scrivono l'ultima versione; i consumer leggono **anche quelle di
+prima**, così un messaggio rimasto nel topic, o scritto da un servizio non
+ancora aggiornato, si elabora lo stesso:
 
-- Pagamenti traduce il `metodo` della v1 nel metodo di GinVault
-  (`LettoreComandi`); in una v2 un id di Stripe è un comando non valido;
+- Pagamenti legge `RichiestaPagamento` v1, v2 e v3 (`LettoreComandi`): la v1
+  traduce l'id di Stripe nella carta di prova, la v2 è una carta di prova
+  (`MetodoDiPagamento`), la v3 una `CARTA_INSERITA` con il suo token. In una
+  v2 un id di Stripe è un comando non valido;
 - Edizioni legge `riferimentoStripe` come `riferimentoProvider` (`@JsonAlias`);
 - Notifiche accetta `RimborsoEseguito` v1 e v2 (il riferimento non lo usa).
 
@@ -536,6 +550,9 @@ niente di Stripe nel nome dei campi.
 **Un pagamento per prenotazione.** Una seconda `RichiestaPagamento` per la
 stessa prenotazione (con un altro `eventId`) non richiama Stripe: Pagamenti
 ripubblica l'esito che ha già, anche se il secondo comando ha un'altra carta.
+In più Pagamenti chiama Stripe con una chiave di idempotenza legata alla
+prenotazione (`ginvault-pagamento-<prenotazione>`): anche due comandi elaborati
+insieme non addebitano due volte.
 Allo stesso modo una seconda `RichiestaRimborso` ripubblica `RimborsoEseguito`.
 
 ### `PrenotazioneConfermata` v1 (edizioni.eventi)
@@ -621,10 +638,12 @@ POST /prenotazioni/{id}/pagamento ──► RichiestaPagamento ──► Pagamen
   (`RichiestaRimborso`), una volta sola. Se invece la scadenza non è ancora
   passata, il pagamento conferma: le bottiglie erano ancora tenute.
 - **Un pagamento solo.** `POST .../pagamento` una seconda volta → 409
-  `PAGAMENTO_GIA_RICHIESTO`; con il tempo finito → 409 `PRENOTAZIONE_SCADUTA`;
-  confermata o annullata → 409 `PRENOTAZIONE_CHIUSA`. Le carte sono quelle del
-  menu (`edizioni.vendita.metodi-di-pagamento`, in `GET /regole-di-vendita`):
-  un'altra → 400.
+  `PAGAMENTO_GIA_RICHIESTO`, anche con un doppio clic: le due richieste
+  bloccano la stessa riga dell'edizione, e la seconda trova il pagamento già
+  chiesto (test `unDoppioClicSuPagaMandaUnSoloComandoAPagamenti`). Con il tempo
+  finito → 409 `PRENOTAZIONE_SCADUTA`; confermata o annullata → 409
+  `PRENOTAZIONE_CHIUSA`. Senza `metodoPagamento`, o con caratteri diversi da
+  lettere, cifre e `_` → 400.
 - **Esiti ripetuti.** Lo stesso `eventId` si scarta (`evento_elaborato`); un
   esito nuovo per una prenotazione già confermata o annullata non cambia
   niente (`GIA_REGISTRATO`).

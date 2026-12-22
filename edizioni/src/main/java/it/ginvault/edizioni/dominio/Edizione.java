@@ -454,11 +454,11 @@ public class Edizione {
      *  - già confermata: lo stesso esito arrivato di nuovo, niente da fare.
      */
     public EsitoPrenotazione pagamentoRiuscito(Prenotazione prenotazione, UUID pagamentoId, String riferimento,
-                                               Instant adesso) {
+                                               String carta, Instant adesso) {
         verificaCheSiaDiQuesta(prenotazione);
         return switch (prenotazione.stato()) {
             case IN_ATTESA_PAGAMENTO -> {
-                prenotazione.conferma(pagamentoId, riferimento, numera(prenotazione.bottiglie()), adesso);
+                prenotazione.conferma(pagamentoId, riferimento, carta, numera(prenotazione.bottiglie()), adesso);
                 yield EsitoPrenotazione.CONFERMATA;
             }
             case ANNULLATA -> {
@@ -470,6 +470,12 @@ public class Edizione {
             }
             case CONFERMATA -> EsitoPrenotazione.GIA_REGISTRATO;
         };
+    }
+
+    /** Un esito senza la carta (come lo scriveva Pagamenti prima del modulo di pagamento). */
+    public EsitoPrenotazione pagamentoRiuscito(Prenotazione prenotazione, UUID pagamentoId, String riferimento,
+                                               Instant adesso) {
+        return pagamentoRiuscito(prenotazione, pagamentoId, riferimento, null, adesso);
     }
 
     /**

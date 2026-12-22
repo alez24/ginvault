@@ -14,9 +14,15 @@ import java.util.regex.Pattern;
  * @param metodo           il metodo di pagamento, nel linguaggio di GinVault (non gli id di Stripe:
  *                         la traduzione la fa l'adapter PagamentiStripe)
  * @param descrizione      la riga che compare nello storico del provider (la dashboard di Stripe)
+ * @param tokenDiConferma  solo con CARTA_INSERITA: il token che il modulo di pagamento ha creato nel
+ *                         browser (per Stripe un ConfirmationToken, ctoken_...). Opaco, usabile una volta
  */
 public record RichiestaDiPagamento(UUID prenotazioneId, UUID edizioneId, String acquirente, long importoCentesimi,
-                                   String valuta, MetodoDiPagamento metodo, String descrizione) {
+                                   String valuta, MetodoDiPagamento metodo, String descrizione,
+                                   String tokenDiConferma) {
+
+    /** Lettere, cifre e trattino basso: un token di conferma non ha altro, e non finisce mai in un URL. */
+    private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_]{1,255}");
 
     private static final Pattern VALUTA = Pattern.compile("[a-z]{3}");
 
@@ -37,8 +43,28 @@ public record RichiestaDiPagamento(UUID prenotazioneId, UUID edizioneId, String 
         if (metodo == null) {
             throw new IllegalArgumentException("Serve il metodo di pagamento");
         }
+        if (metodo == MetodoDiPagamento.CARTA_INSERITA) {
+            if (tokenDiConferma == null || !TOKEN.matcher(tokenDiConferma).matches()) {
+                throw new IllegalArgumentException("Una carta inserita nel modulo arriva con il suo token di conferma");
+            }
+        } else if (tokenDiConferma != null) {
+            throw new IllegalArgumentException("Solo una carta inserita nel modulo ha un token di conferma");
+        }
         if (descrizione != null && descrizione.length() > 200) {
             descrizione = descrizione.substring(0, 200);
         }
+    }
+
+    /** Le carte di prova di RichiestaPagamento v1 e v2: niente token. */
+    public RichiestaDiPagamento(UUID prenotazioneId, UUID edizioneId, String acquirente, long importoCentesimi,
+                                String valuta, MetodoDiPagamento metodo, String descrizione) {
+        this(prenotazioneId, edizioneId, acquirente, importoCentesimi, valuta, metodo, descrizione, null);
+    }
+
+    /** Senza il token: nei log basta sapere che c'era. */
+    @Override
+    public String toString() {
+        return "RichiestaDiPagamento[prenotazione=" + prenotazioneId + ", " + importoCentesimi + " " + valuta + ", "
+                + metodo + (tokenDiConferma == null ? "" : " con token") + "]";
     }
 }

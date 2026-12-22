@@ -8,8 +8,16 @@ package it.ginvault.pagamenti.dominio;
  */
 public sealed interface EsitoAddebito {
 
-    /** @param riferimento l'id del PaymentIntent di Stripe (pi_...) */
-    record Riuscito(String riferimento) implements EsitoAddebito {
+    /**
+     * @param riferimento l'id del PaymentIntent di Stripe (pi_...)
+     * @param carta       la carta usata come la si legge su una ricevuta, es. "Visa •••• 4242";
+     *                    null se il provider non la dice (le carte di prova delle versioni 1 e 2)
+     */
+    record Riuscito(String riferimento, String carta) implements EsitoAddebito {
+
+        public Riuscito(String riferimento) {
+            this(riferimento, null);
+        }
     }
 
     /**

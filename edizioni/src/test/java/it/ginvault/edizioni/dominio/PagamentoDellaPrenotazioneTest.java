@@ -29,13 +29,14 @@ class PagamentoDellaPrenotazioneTest {
             new BigDecimal("45"), new BigDecimal("52"), Duration.ofMinutes(15));
 
     private static final Acquirente GIULIA = new Acquirente("github:1001", true);
-    private static final String VISA = "CARTA_DI_PROVA";
+    /** Il riferimento del modulo di pagamento: per Edizioni opaco. */
+    private static final String VISA = "ctoken_1QxGiulia";
     private static final String RIFIUTATA = "La banca ha rifiutato la carta.";
 
     // ---------------------------------------------------------------- la richiesta di pagamento
 
     @Test
-    void giuliaChiedeDiPagareConLaCartaDiProva() {
+    void giuliaChiedeDiPagareConLaCartaInseritaNelModulo() {
         Edizione estate = estate();
         Prenotazione sua = estate.prenota(GIULIA, 2, List.of(), REGOLE, estate.creataIl(), true);
         Instant dopoDueMinuti = sua.prenotataIl().plus(Duration.ofMinutes(2));
@@ -43,7 +44,8 @@ class PagamentoDellaPrenotazioneTest {
         sua.richiediPagamento(VISA, "GinVault: 2 bottiglie", dopoDueMinuti);
 
         assertThat(sua.stato()).isEqualTo(StatoPrenotazione.IN_ATTESA_PAGAMENTO);
-        assertThat(sua.metodoPagamento()).isEqualTo(VISA);
+        // Il riferimento vale una volta sola: va solo nel comando per Pagamenti, non nella prenotazione
+        assertThat(sua.metodoPagamento()).isNull();
         assertThat(sua.pagamentoRichiestoIl()).isEqualTo(dopoDueMinuti);
         assertThat(sua.eventi()).containsExactly(new PagamentoRichiesto(sua.id(), estate.id(), "github:1001", 9000,
                 "eur", VISA, "GinVault: 2 bottiglie", dopoDueMinuti));
@@ -56,7 +58,8 @@ class PagamentoDellaPrenotazioneTest {
         sua.richiediPagamento(VISA, null, sua.prenotataIl());
         sua.eventiPubblicati();
 
-        assertThatThrownBy(() -> sua.richiediPagamento("CARTA_DI_PROVA_RIFIUTATA", null, sua.prenotataIl()))
+        // Anche un doppio clic: il secondo trova il pagamento già chiesto
+        assertThatThrownBy(() -> sua.richiediPagamento("ctoken_secondoClic", null, sua.prenotataIl()))
                 .isInstanceOfSatisfying(PagamentoNonPossibile.class, rifiuto -> assertThat(rifiuto.motivo())
                         .isEqualTo(PagamentoNonPossibile.Motivo.PAGAMENTO_GIA_RICHIESTO));
 
@@ -104,9 +107,10 @@ class PagamentoDellaPrenotazioneTest {
         UUID pagamento = UUID.randomUUID();
         Instant adesso = sua.prenotataIl().plusSeconds(150);
 
-        EsitoPrenotazione esito = estate.pagamentoRiuscito(sua, pagamento, "pi_3QxYz", adesso);
+        EsitoPrenotazione esito = estate.pagamentoRiuscito(sua, pagamento, "pi_3QxYz", "Visa •••• 4242", adesso);
 
         assertThat(esito).isEqualTo(EsitoPrenotazione.CONFERMATA);
+        assertThat(sua.carta()).isEqualTo("Visa •••• 4242");
         assertThat(sua.stato()).isEqualTo(StatoPrenotazione.CONFERMATA);
         assertThat(sua.numeriDiBottiglia()).containsExactly(112, 113);
         assertThat(sua.pagamentoId()).isEqualTo(pagamento);

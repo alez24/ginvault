@@ -100,9 +100,9 @@ public class ScritturaOutbox {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void pagamentoRichiesto(PagamentoRichiesto evento) {
-        scrivi(ConfigurazioneKafka.COMANDI_PAGAMENTI, evento.prenotazioneId(), "RichiestaPagamento", 2,
-                evento.occorsoIl(), new RichiestaPagamentoV2(evento.prenotazioneId(), evento.edizioneId(),
-                        evento.acquirente(), evento.importoCentesimi(), evento.valuta(), evento.metodo(),
+        scrivi(ConfigurazioneKafka.COMANDI_PAGAMENTI, evento.prenotazioneId(), "RichiestaPagamento", 3,
+                evento.occorsoIl(), new RichiestaPagamentoV3(evento.prenotazioneId(), evento.edizioneId(),
+                        evento.acquirente(), evento.importoCentesimi(), evento.valuta(), evento.metodoPagamento(),
                         evento.descrizione()));
     }
 
@@ -193,13 +193,14 @@ public class ScritturaOutbox {
     }
 
     /**
-     * Il comando RichiestaPagamento, versione 2: il contratto lo fissa
+     * Il comando RichiestaPagamento, versione 3: il contratto lo fissa
      * Pagamenti (docs/eventi.md). Importo in centesimi: 2 bottiglie a 45,00 -> 9000.
-     * Dalla versione 2 "metodo" è nel linguaggio di GinVault (CARTA_DI_PROVA,
-     * CARTA_DI_PROVA_RIFIUTATA); nella 1 era l'id di Stripe (pm_card_visa).
+     * "metodoPagamento" è il riferimento opaco del modulo di pagamento, al
+     * posto di "metodo" (v2: una carta di prova del menu, CARTA_DI_PROVA;
+     * v1: l'id di Stripe, pm_card_visa). Campo diverso: versione + 1.
      */
-    record RichiestaPagamentoV2(UUID prenotazioneId, UUID edizioneId, String acquirente, long importoCentesimi,
-                                String valuta, String metodo, String descrizione) {
+    record RichiestaPagamentoV3(UUID prenotazioneId, UUID edizioneId, String acquirente, long importoCentesimi,
+                                String valuta, String metodoPagamento, String descrizione) {
     }
 
     /** Il comando RichiestaRimborso, versione 1: si restituisce tutto l'addebito della prenotazione. */

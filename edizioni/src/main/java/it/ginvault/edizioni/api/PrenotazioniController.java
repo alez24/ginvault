@@ -79,23 +79,25 @@ public class PrenotazioniController {
     }
 
     /**
-     * Chiede di pagare una mia prenotazione con una carta di prova del menu.
+     * Chiede di pagare una mia prenotazione con la carta inserita nel modulo
+     * di pagamento (il suo riferimento, opaco, in metodoPagamento).
      * 202 Accepted: il pagamento è partito ma l'esito arriva dopo, da
      * Pagamenti (la SAGA). Il front-end rilegge la prenotazione finché non è
-     * CONFERMATA (con i numeri di bottiglia) o ANNULLATA. 400 se la carta non
-     * è nel menu, 404 se non è mia, 409 se il pagamento è già chiesto, il
-     * tempo è finito o la prenotazione è chiusa (motivo nel corpo).
+     * CONFERMATA (con i numeri di bottiglia) o ANNULLATA. 400 se manca il
+     * riferimento, 404 se non è mia, 409 se il pagamento è già chiesto (anche
+     * un doppio clic), il tempo è finito o la prenotazione è chiusa (motivo nel corpo).
      */
     @PostMapping("/prenotazioni/{id}/pagamento")
     @PreAuthorize("hasAnyRole('SOCIO', 'CLIENTE')")
     public ResponseEntity<PrenotazioneVista> paga(@PathVariable UUID id,
                                                   @Valid @RequestBody Richieste.Pagamento richiesta,
                                                   JwtAuthenticationToken utente) {
-        PrenotazioneVista prenotazione = servizio.paga(id, utente.getToken().getSubject(), richiesta.metodo());
+        PrenotazioneVista prenotazione = servizio.paga(id, utente.getToken().getSubject(),
+                richiesta.metodoPagamento());
         return ResponseEntity.accepted().body(prenotazione);
     }
 
-    /** Durata della prelazione, bottiglie per persona, prezzi, tempo per pagare e carte di prova. */
+    /** Durata della prelazione, bottiglie per persona, prezzi e tempo per pagare. */
     @GetMapping("/regole-di-vendita")
     @PreAuthorize("hasAnyRole('SOCIO', 'CLIENTE', 'DISTILLATORE', 'RESP_ACQUISTI', 'ADMIN')")
     public RegoleDiVenditaVista regole() {

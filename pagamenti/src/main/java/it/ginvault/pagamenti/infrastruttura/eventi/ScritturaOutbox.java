@@ -41,7 +41,8 @@ public class ScritturaOutbox {
     public void pagamentoRiuscito(PagamentoRiuscito evento) {
         scrivi("PagamentoRiuscito", 2, evento.prenotazioneId(), evento.occorsoIl(),
                 new PagamentoRiuscitoV2(evento.prenotazioneId(), evento.pagamentoId(), evento.edizioneId(),
-                        evento.acquirente(), evento.importoCentesimi(), evento.valuta(), evento.riferimentoStripe()));
+                        evento.acquirente(), evento.importoCentesimi(), evento.valuta(), evento.riferimentoStripe(),
+                        evento.carta()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -88,9 +89,13 @@ public class ScritturaOutbox {
      * Rinominare un campo è un cambiamento incompatibile: versione + 1.
      */
 
-    /** L'addebito è riuscito: Edizioni conferma la prenotazione e assegna i numeri di bottiglia. */
+    /**
+     * L'addebito è riuscito: Edizioni conferma la prenotazione e assegna i
+     * numeri di bottiglia. "carta" ("Visa •••• 4242", per la ricevuta) è un
+     * campo in più e facoltativo: la versione resta la 2.
+     */
     record PagamentoRiuscitoV2(UUID prenotazioneId, UUID pagamentoId, UUID edizioneId, String acquirente,
-                               long importoCentesimi, String valuta, String riferimentoProvider) {
+                               long importoCentesimi, String valuta, String riferimentoProvider, String carta) {
     }
 
     /**

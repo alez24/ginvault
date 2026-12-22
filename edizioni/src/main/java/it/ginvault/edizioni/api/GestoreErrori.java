@@ -3,7 +3,6 @@ package it.ginvault.edizioni.api;
 import java.util.List;
 
 import it.ginvault.edizioni.applicazione.EdizioneNonTrovata;
-import it.ginvault.edizioni.applicazione.MetodoNonAccettato;
 import it.ginvault.edizioni.applicazione.PrenotazioneNonTrovata;
 import it.ginvault.edizioni.dominio.CatalogoRicetteNonDisponibile;
 import it.ginvault.edizioni.dominio.EdizioneNonValida;
@@ -42,7 +41,6 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  *   PagamentoNonPossibile            -> 409, motivo PAGAMENTO_GIA_RICHIESTO, PRENOTAZIONE_SCADUTA
  *                                       o PRENOTAZIONE_CHIUSA
  *   modifica concorrente (blocco ottim.)-> 409
- *   MetodoNonAccettato               -> 400, con metodiAccettati (le carte del menu)
  *   FormulazioneNonUtilizzabile      -> 422 (inesistente, non scelta, versione sbagliata)
  *   EdizioneNonValida                -> 422 (regole dell'edizione)
  *   CatalogoRicetteNonDisponibile    -> 503 + Retry-After (Ricette spento o lento)
@@ -97,14 +95,6 @@ class GestoreErrori extends ResponseEntityExceptionHandler {
     ProblemDetail pagamentoNonPossibile(PagamentoNonPossibile errore) {
         ProblemDetail problema = problema(HttpStatus.CONFLICT, "Pagamento non possibile", errore.getMessage());
         problema.setProperty("motivo", errore.motivo().name());
-        return problema;
-    }
-
-    @ExceptionHandler(MetodoNonAccettato.class)
-    ProblemDetail metodoNonAccettato(MetodoNonAccettato errore) {
-        ProblemDetail problema = problema(HttpStatus.BAD_REQUEST, "Metodo di pagamento non accettato",
-                errore.getMessage());
-        problema.setProperty("metodiAccettati", errore.accettati());
         return problema;
     }
 

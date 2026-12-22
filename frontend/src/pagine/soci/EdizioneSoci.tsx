@@ -6,7 +6,6 @@ import { CANALI, edizioni, type Canale, type Edizione } from '../../api/edizioni
 import { ErroreApi } from '../../api/http';
 import { NOMI_ESITI, produzione, type Tracciabilita as DatiTracciabilita } from '../../api/produzione';
 import {
-  carta,
   estiva,
   fase,
   nomeEdizione,
@@ -22,6 +21,7 @@ import { Avviso } from '../../componenti/Avviso';
 import { Bottiglia, Cartellino } from '../../componenti/Bottiglia';
 import { BOTTIGLIE_PER_DISEGNO, QuoteInBottiglie } from '../../componenti/Bottiglie';
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
+import { ErroreCarta, ModalitaTest, useModuloCarta } from '../../componenti/ModuloCarta';
 import { Divisore } from '../../componenti/Montagne';
 import { Appare } from '../../componenti/Movimento';
 import { daCliente, etichettaDi, PAGINE } from '../../navigazione';
@@ -355,7 +355,7 @@ function LaTuaPrenotazione({ edizione, mie, regole, adesso, cliente, onPrenotazi
     <>
       {ultima && !attiva && <EsitoUltima prenotazione={ultima} adesso={adesso} />}
       {attiva && fase(attiva, adesso) === 'DA_PAGARE' && (
-        <ModuloPagamento prenotazione={attiva} metodi={regole.metodiDiPagamento} adesso={adesso} onPagamento={onPrenotazione} />
+        <ModuloPagamento prenotazione={attiva} adesso={adesso} onPagamento={onPrenotazione} />
       )}
       {attiva && fase(attiva, adesso) === 'IN_PAGAMENTO' && <PagamentoInCorso prenotazione={attiva} />}
       {attiva && fase(attiva, adesso) === 'TEMPO_FINITO' && (
@@ -506,29 +506,55 @@ function ModuloPrenotazione({
   );
 }
 
+/**
+ * Il pagamento con la carta inserita nel modulo di Stripe. Un doppio clic non
+ * addebita due volte: il pulsante si blocca al primo clic (anche prima che
+ * React ridisegni), Edizioni accetta una sola richiesta di pagamento per
+ * prenotazione (409 PAGAMENTO_GIA_RICHIESTO) e Pagamenti chiama Stripe con
+ * una chiave di idempotenza legata alla prenotazione.
+ */
 function ModuloPagamento({
   prenotazione: p,
-  metodi,
   adesso,
   onPagamento,
 }: {
   prenotazione: Prenotazione;
-  metodi: string[];
   adesso: Date;
   onPagamento: (prenotazione: Prenotazione) => void;
 }) {
-  const [metodo, setMetodo] = useState(metodi[0] ?? '');
+  const contenitore = useRef<HTMLDivElement>(null);
+  const { stato, creaRiferimento } = useModuloCarta(contenitore, Math.round(p.totale * 100));
+  const inviato = useRef(false);
   const [inCorso, setInCorso] = useState(false);
   const [errore, setErrore] = useState<ErroreApi | null>(null);
 
-  const invia = (evento: FormEvent) => {
+  const invia = async (evento: FormEvent) => {
     evento.preventDefault();
+    if (inviato.current) {
+      return;
+    }
+    inviato.current = true;
     setInCorso(true);
     setErrore(null);
-    soci.paga(p.id, metodo).then(onPagamento, (e: unknown) => {
-      setErrore(e instanceof ErroreApi ? e : new ErroreApi(0, 'Errore imprevisto', String(e)));
+    try {
+      const riferimento = await creaRiferimento();
+      onPagamento(await soci.paga(p.id, riferimento));
+    } catch (e: unknown) {
+      if (e instanceof ErroreApi && e.problema?.motivo === 'PAGAMENTO_GIA_RICHIESTO') {
+        // Il primo invio era arrivato: si segue quello
+        onPagamento(await soci.prenotazione(p.id).catch(() => p));
+        return;
+      }
+      setErrore(
+        e instanceof ErroreApi
+          ? e
+          : e instanceof ErroreCarta
+            ? new ErroreApi(0, 'Controlla la carta', e.message)
+            : new ErroreApi(0, 'Errore imprevisto', String(e)),
+      );
+      inviato.current = false;
       setInCorso(false);
-    });
+    }
   };
 
   return (
@@ -538,24 +564,28 @@ function ModuloPagamento({
         {maiuscola(bottiglie(p.bottiglie))} a {euro(p.prezzoPerBottiglia)}: {euro(p.totale)}. Da pagare entro le{' '}
         {ora(p.scadeIl)}, {traQuanto(p.scadeIl, adesso)}.
       </p>
-      <fieldset>
-        <legend>Carta di prova</legend>
-        <p className="campo__aiuto spazio-sotto">Stripe è in modalità test: nessun addebito vero.</p>
-        <div className="scelte">
-          {metodi.map((m) => (
-            <label key={m} className="scelta">
-              <input type="radio" name="metodo" value={m} checked={metodo === m} onChange={() => setMetodo(m)} />
-              <span>
-                <span className="scelta__nome">{carta(m).nome}</span>
-                <span className="scelta__aiuto">{carta(m).aiuto}</span>
-              </span>
-            </label>
-          ))}
-        </div>
+      <fieldset className="modulo-carta" aria-busy={stato.fase === 'carico'}>
+        <legend>Carta</legend>
+        {stato.fase === 'carico' && <p className="campo__aiuto">Carico il modulo di pagamento…</p>}
+        {stato.fase === 'non-configurato' && (
+          <Avviso tipo="attenzione" titolo="Pagamento con carta non configurato">
+            <p>
+              Manca la chiave pubblicabile di Stripe (STRIPE_PUBLISHABLE_KEY): la prenotazione resta tua fino alle{' '}
+              {ora(p.scadeIl)}, ma per ora non si può pagare.
+            </p>
+          </Avviso>
+        )}
+        {stato.fase === 'errore' && <p className="campo__aiuto">{stato.messaggio}</p>}
+        <div ref={contenitore} className="modulo-carta__campi" />
       </fieldset>
+      <ModalitaTest />
+      <p className="campo__aiuto">
+        Se la carta chiede la verifica 3D Secure della banca il pagamento non parte: GinVault non la gestisce. Usa
+        un’altra carta.
+      </p>
       {errore && <ErroreOperazione errore={errore} onChiudi={() => setErrore(null)} />}
       <div className="modulo__azioni">
-        <button type="submit" className="pulsante" disabled={inCorso || !metodo}>
+        <button type="submit" className="pulsante" disabled={inCorso || stato.fase !== 'pronto'}>
           {inCorso ? 'Invio il pagamento…' : `Paga ${euro(p.totale)}`}
         </button>
       </div>
@@ -569,8 +599,8 @@ function PagamentoInCorso({ prenotazione: p }: { prenotazione: Prenotazione }) {
     <div className="scheda azione-soci__scheda pagamento-in-corso" role="status">
       <h2>Pagamento in corso</h2>
       <p>
-        {euro(p.totale)} con la carta «{carta(p.pagamento?.metodo ?? '').nome}». Stripe di solito risponde in pochi
-        secondi: l’esito compare qui e negli avvisi, anche se chiudi la pagina.
+        {euro(p.totale)} con la carta che hai inserito. Stripe di solito risponde in pochi secondi: l’esito compare qui
+        e negli avvisi, anche se chiudi la pagina.
       </p>
     </div>
   );

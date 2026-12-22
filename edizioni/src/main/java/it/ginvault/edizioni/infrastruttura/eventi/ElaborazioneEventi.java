@@ -113,7 +113,7 @@ public class ElaborazioneEventi {
     private EsitoPrenotazione pagamentoRiuscito(Busta busta, String dove) {
         PagamentoRiuscito evento = lettore.pagamentoRiuscito(busta);
         EsitoPrenotazione esito = prenotazioni.pagamentoRiuscito(evento.prenotazioneId(), evento.pagamentoId(),
-                evento.riferimentoProvider());
+                evento.riferimentoProvider(), evento.carta());
         switch (esito) {
             case CONFERMATA -> LOG.info("PagamentoRiuscito {} da {}: prenotazione {} confermata ({}), con i numeri"
                     + " di bottiglia -> PrenotazioneConfermata", busta.eventId(), dove, evento.prenotazioneId(),

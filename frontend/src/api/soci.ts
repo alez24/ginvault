@@ -52,8 +52,11 @@ export interface Prenotazione {
   prenotataIl: string;
   /** Entro quando pagare: dopo, la prenotazione si annulla da sola. */
   scadeIl: string;
-  /** null finché non si chiede di pagare; riferimento (opaco, del provider) e confermataIl con il pagamento riuscito. */
-  pagamento: { metodo: string; richiestoIl: string; riferimento: string | null; confermataIl: string | null } | null;
+  /**
+   * null finché non si chiede di pagare. Con il pagamento riuscito arriva la
+   * ricevuta: riferimento (opaco, del provider), carta ("Visa •••• 4242") e confermataIl.
+   */
+  pagamento: { richiestoIl: string; riferimento: string | null; carta: string | null; confermataIl: string | null } | null;
   /** I numeri delle bottiglie, assegnati alla conferma (vuoto prima). */
   numeriBottiglia: number[];
   annullamento: { causa: CausaAnnullamento; spiegazione: string | null; annullataIl: string } | null;
@@ -70,8 +73,6 @@ export interface RegoleDiVendita {
   prezzoSoci: number;
   prezzoOnline: number;
   minutiPerPagare: number;
-  /** Le carte di prova di Stripe che si possono scegliere. */
-  metodiDiPagamento: string[];
 }
 
 const BASE = '/api/edizioni';
@@ -85,9 +86,13 @@ export const soci = {
   /** Serve sempre maggiorenne: true (chi compra conferma di avere almeno 18 anni), in prelazione come online. */
   prenota: (edizioneId: string, bottiglie: number, maggiorenne = false) =>
     api<Prenotazione>('POST', `${BASE}/edizioni/${id(edizioneId)}/prenotazioni`, { bottiglie, maggiorenne }),
-  /** 202: il pagamento è partito, l'esito si legge rileggendo la prenotazione. */
-  paga: (prenotazioneId: string, metodo: string) =>
-    api<Prenotazione>('POST', `${BASE}/prenotazioni/${id(prenotazioneId)}/pagamento`, { metodo }),
+  /**
+   * 202: il pagamento è partito, l'esito si legge rileggendo la prenotazione.
+   * metodoPagamento è il riferimento creato dal modulo della carta
+   * (ConfirmationToken): per Edizioni opaco, va a Pagamenti così com'è.
+   */
+  paga: (prenotazioneId: string, metodoPagamento: string) =>
+    api<Prenotazione>('POST', `${BASE}/prenotazioni/${id(prenotazioneId)}/pagamento`, { metodoPagamento }),
 };
 
 /** Il percorso della pagina di un'edizione nell'area soci. */
@@ -113,35 +118,9 @@ export function numeriBottiglie(numeri: number[]): string {
   return `n. ${primi.length ? `${primi.join(', ')} e ` : ''}${ultimi[0]}`;
 }
 
-const VISA_DI_PROVA = {
-  nome: 'Visa di prova',
-  aiuto: 'Il pagamento va a buon fine: la prenotazione si conferma e le bottiglie prendono il loro numero.',
-};
-const CARTA_RIFIUTATA = {
-  nome: 'Carta rifiutata',
-  aiuto: 'La banca rifiuta l’addebito: la prenotazione si annulla e le bottiglie tornano disponibili.',
-};
-
-/**
- * Le carte di prova, con le parole per sceglierle. Le chiavi sono i metodi di
- * GinVault (metodiDiPagamento delle regole di Edizioni): gli id di Stripe li
- * conosce solo Pagamenti. Le due chiavi pm_card_* servono solo a mostrare le
- * prenotazioni pagate prima della versione 2 del contratto.
- */
-const CARTE: Record<string, { nome: string; aiuto: string }> = {
-  CARTA_DI_PROVA: VISA_DI_PROVA,
-  CARTA_DI_PROVA_RIFIUTATA: CARTA_RIFIUTATA,
-  pm_card_visa: VISA_DI_PROVA,
-  pm_card_chargeDeclined: CARTA_RIFIUTATA,
-};
-
-export function carta(metodo: string): { nome: string; aiuto: string } {
-  return CARTE[metodo] ?? { nome: metodo, aiuto: 'Carta di prova.' };
-}
-
 /**
  * A che punto è una prenotazione, per decidere cosa mostrare:
- * - DA_PAGARE: si sceglie la carta;
+ * - DA_PAGARE: si inserisce la carta;
  * - IN_PAGAMENTO: il pagamento è partito, l'esito arriva tra poco;
  * - TEMPO_FINITO: in attesa ma oltre la scadenza (Edizioni la annulla entro 30 secondi);
  * - CONFERMATA, ANNULLATA: com'è finita.

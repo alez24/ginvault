@@ -75,6 +75,10 @@ public class Pagamento {
     @Column(name = "riferimento_stripe", length = 100, updatable = false)
     private String riferimentoStripe;
 
+    /** La carta usata, per la ricevuta: "Visa •••• 4242". Null con le carte di prova delle versioni 1 e 2. */
+    @Column(name = "carta", length = 60, updatable = false)
+    private String carta;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "motivo_rifiuto", length = 30, updatable = false)
     private MotivoRifiuto motivoRifiuto;
@@ -130,6 +134,7 @@ public class Pagamento {
                 }
                 pagamento.stato = StatoPagamento.RIUSCITO;
                 pagamento.riferimentoStripe = riuscito.riferimento();
+                pagamento.carta = tronca(riuscito.carta(), 60);
             }
             case EsitoAddebito.Rifiutato rifiutato -> {
                 pagamento.stato = StatoPagamento.RIFIUTATO;
@@ -156,7 +161,7 @@ public class Pagamento {
     public EsitoAddebito esito() {
         return stato == StatoPagamento.RIFIUTATO
                 ? new EsitoAddebito.Rifiutato(motivoRifiuto, codiceRifiuto, spiegazione, riferimentoStripe)
-                : new EsitoAddebito.Riuscito(riferimentoStripe);
+                : new EsitoAddebito.Riuscito(riferimentoStripe, carta);
     }
 
     /** Prima di chiamare Stripe: un pagamento rifiutato non ha niente da restituire. */
@@ -195,7 +200,7 @@ public class Pagamento {
         } else {
             // RIUSCITO, o RIMBORSATO dopo: l'addebito era comunque riuscito
             eventi.add(new PagamentoRiuscito(id, prenotazioneId, edizioneId, acquirente, importoCentesimi, valuta,
-                    riferimentoStripe, adesso));
+                    riferimentoStripe, carta, adesso));
         }
     }
 

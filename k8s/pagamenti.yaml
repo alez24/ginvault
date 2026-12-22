@@ -102,6 +102,16 @@ spec:
                 secretKeyRef:
                   name: pagamenti-stripe
                   key: STRIPE_SECRET_KEY
+            # La chiave pubblicabile (pk_test_), per il modulo di pagamento nel
+            # browser (GET /api/pagamenti/configurazione). optional: un Secret
+            # creato prima di questa chiave non blocca l'avvio del pod; senza,
+            # il front-end dice che il pagamento con carta non è configurato.
+            - name: STRIPE_PUBLISHABLE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pagamenti-stripe
+                  key: STRIPE_PUBLISHABLE_KEY
+                  optional: true
             - name: JAVA_TOOL_OPTIONS
               value: -XX:MaxRAMPercentage=50
           startupProbe:

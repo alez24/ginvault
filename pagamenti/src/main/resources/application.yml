@@ -111,6 +111,10 @@ pagamenti:
     # Vuota: il servizio parte, gli addebiti si riprovano e finiscono in
     # pagamenti.dlt. Una chiave live (sk_live_...) fa fallire l'avvio.
     chiave: ${STRIPE_SECRET_KEY:}
+    # La chiave PUBBLICABILE di test (pk_test_...), sempre dal .env: la legge il
+    # browser per mostrare il modulo di pagamento (GET /configurazione). Vuota:
+    # il front-end dice che il pagamento con carta non è configurato.
+    chiave-pubblicabile: ${STRIPE_PUBLISHABLE_KEY:}
     # L'API di Stripe; nei test uno Stripe finto (WireMock) su una porta locale
     indirizzo: ${STRIPE_API_BASE:https://api.stripe.com}
     # Stripe lento: dopo 2 s per connettersi o 10 s per la risposta la chiamata
