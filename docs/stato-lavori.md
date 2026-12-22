@@ -1,61 +1,71 @@
 # GinVault: stato dei lavori
 
-Aggiornato al 21 dicembre 2026. Tutto quello che è stato fatto finora, in ordine,
+Aggiornato al 22 dicembre 2026. Tutto quello che è stato fatto finora, in ordine,
 e il punto esatto in cui siamo arrivati.
 
 ## In breve: dove siamo
 
-- **Branch `allineamento-pr2`** (21 dicembre), da `main` aggiornato (`1829968`,
-  il merge della PR #10): il codice allineato a quello presentato alla Project
-  Review 2, più gli ultimi punti aperti e i diagrammi UML (vedi
-  [Allineamento alla Project Review 2](#allineamento-alla-project-review-2)).
-  Con lui il codice è finito: restano presentazione finale, checklist e prova
-  generale.
-
-- **Branch:** `kafka-scalato`, creato il 14 dicembre da `main` aggiornato
-  (`35db3d1`, il merge della PR #9).
-- **Plus 2, il consumer Kafka scalato, fatto sul cluster e nei file** (vedi
-  [Plus 2: il consumer Kafka scalato](#plus-2-il-consumer-kafka-scalato)):
-  Produzione a 2 repliche con un consumer per topic, il test del publisher
-  dell'outbox con due repliche, `docs/demo-kafka-scalato.md`. L'utente ha
-  chiesto di andare avanti senza fermarsi e di fare alla fine un commit
-  unico, «Consumer Kafka scalato», sul branch `kafka-scalato`, con push, la
-  PR #10 verso `main` e il merge commit, come le altre.
-- **PR #9** (`4096060`, merge `35db3d1`, 14 dicembre): questo file dopo la PR
-  #8. Il branch `stato-lavori-pr8` c'è ancora, in locale e su GitHub.
-- **Identità e AuthorizationPolicy finite e unite in `main`:** i 4 passi
-  (vedi [Identità e AuthorizationPolicy](#identità-e-authorizationpolicy)) in
-  un commit unico, `739c914`. È nella **PR #8**, unita il 3 dicembre con il
-  merge commit `18e7fc0`, su richiesta dell'utente, dopo le sue demo dal
-  browser con le policy attive. Il branch `authz` c'è ancora, in locale e su
-  GitHub.
-- **Storia di Elena finita e unita in `main`:** i 7 passi, da `86fe672` a
-  `cbb04e5`, sono nella **PR #4**, unita il 10 novembre con il merge commit
-  `3d00b6f`. La **PR #5** (`7af367a`) ha aggiornato questo file. I branch
-  `storia-elena` e `stato-lavori-pr4` sono cancellati, in locale e su GitHub.
-- **Storia di Giulia finita e unita in `main`:** i 7 commit (vedi
-  [La storia di Giulia](#la-storia-di-giulia)), da `8443fb6` a `a82d44b`, sono
-  nella **PR #6**, pushata l'11 novembre su richiesta dell'utente e unita il 12
-  novembre con il merge commit `1d63dad`. I passi 5, 6 e 7 sono fatti di fila,
-  senza fermarsi (richiesta dell'11 novembre). Il branch `storia-giulia` c'è
-  ancora, in locale e su GitHub.
-- **Istio e circuit breaker finiti e uniti in `main`:** i 4 passi (vedi
-  [Istio e circuit breaker](#istio-e-circuit-breaker)) in `7f359c1`, il
-  messaggio di edizioni (edizioni 0.7) in `ced8654`. Sono nella **PR #7**,
-  unita il 3 dicembre con il merge commit `3b592e5`, su richiesta
-  dell'utente, dopo i test e la build del front-end. Il branch `istio` c'è
-  ancora, in locale e su GitHub.
+- **Tutto è su `main`.** Su GitHub c'è un solo branch, `main`: gli altri
+  (quelli delle PR dalla #1 alla #13) erano già dentro `main` e sono stati
+  cancellati. Si lavora direttamente su `main`, un commit per punto, con i
+  compagni avvisati di non pushare nel frattempo.
+- **PR #11, #12 e #13** (Giovanni, 21 e 22 dicembre): il codice allineato a
+  quello raccontato nella Project Review 2 e il repository pulito per l'esame
+  (vedi [Allineamento alla Project Review 2](#allineamento-alla-project-review-2)).
+  Sono scelte che restano.
+  - **PR #11** (merge `86033da`, 21 dicembre): Stripe solo dentro Pagamenti
+    (messaggi di pagamento alla versione 2, la versione 1 si legge ancora),
+    controllo dell'`Origin` sul WebSocket nel gateway, password dei database
+    dal `.env`, diagrammi UML e slide delle Project Review.
+  - **PR #12** (merge `8905dbf`, 22 dicembre), l'unione finale su `main`:
+    creazione delle edizioni ripetibile senza danni, nessuna password di
+    default negli `application.yml`, la presentazione finale in
+    `presentazione/`, README riordinati (il vecchio README è
+    [`guida-tecnica.md`](guida-tecnica.md)).
+  - Poi sei commit direttamente su `main`, sulla presentazione e sul README
+    (da `f562920` a `d638fe9`).
+  - **PR #13** (merge `2cbf91d`, 22 dicembre): la slide finale senza il link
+    al repository.
+- **Sistemazione dopo le PR #11-#13** (22 dicembre, vedi
+  [la sezione](#sistemazione-dopo-le-pr-11-13)): le sei righe delle password
+  per chi ha già i volumi di Compose (`16df370`), i comandi di verifica e le
+  scelte per l'orale tornati in `k8s/README.md` (`ab65336`), i tag delle
+  immagini nuove nei manifest (`2975628`), `DB_PASSWORD` per IntelliJ nella
+  guida tecnica (`1b835cb`) e questo file.
+- **Da fare a mano, una volta, da chi ha già avviato Compose:** le sei righe
+  `<SERVIZIO>_DB_PASSWORD` nel proprio `.env` (README, «Avvio rapido»). Senza,
+  `docker compose up` si ferma subito.
+- **Il cluster gira ancora con il codice di prima delle PR #11-#13**
+  (`frontend:0.4`, `gateway:0.3`, `edizioni:0.7`, `ricette:0.2`,
+  `magazzino:0.3`, `produzione:0.4`, `pagamenti:0.1`, `notifiche:0.1`). I
+  manifest puntano già alle immagini nuove (`frontend:0.5`, `gateway:0.4`,
+  `edizioni:0.8`, `ricette:0.3`, `magazzino:0.4`, `produzione:0.5`,
+  `pagamenti:0.2`, `notifiche:0.2`): vanno costruite e applicate come in
+  [«Aggiornare un cluster che gira già»](../k8s/README.md#aggiornare-un-cluster-che-gira-già),
+  con Edizioni, Pagamenti e Notifiche insieme. **Il 22 dicembre Minikube era
+  spento: deploy e prova del pagamento non sono stati fatti.**
+- Sul cluster: 19 pod (2 repliche per ricette, produzione, notifiche e
+  frontend), con Istio 1.31.4 (istiod, i sidecar nei microservizi e nel
+  front-end, mTLS STRICT tra i sidecar, circuit breaker su edizioni → ricette).
+  Ogni microservizio ha la sua ServiceAccount, e le AuthorizationPolicy
+  permettono solo le chiamate previste. Dopo un riavvio del PC servono di
+  nuovo Docker Desktop e `minikube start`.
+- **Le storie e i plus, tutti in `main`:**
+  - storia di Elena: i 7 passi, da `86fe672` a `cbb04e5`, nella PR #4 (merge
+    `3d00b6f`, 10 novembre); la PR #5 (`7af367a`) ha aggiornato questo file;
+  - storia di Giulia: i 7 commit, da `8443fb6` a `a82d44b`, nella PR #6
+    (merge `1d63dad`, 12 novembre);
+  - Istio e circuit breaker: `7f359c1` e `ced8654` nella PR #7 (merge
+    `3b592e5`, 3 dicembre);
+  - identità e AuthorizationPolicy: `739c914` nella PR #8 (merge `18e7fc0`,
+    3 dicembre); la PR #9 (`4096060`, merge `35db3d1`) ha aggiornato questo
+    file;
+  - consumer Kafka scalato: `4e3fc46` nella PR #10 (merge `1829968`, 14
+    dicembre).
 - **Fatto dall'utente il 13 novembre:** il login e le demo dal browser, sul
   cluster, funzionano. Il 3 dicembre le ha rifatte con le AuthorizationPolicy
   attive: funzionano. La chiave Stripe è nel Secret `pagamenti-stripe`
   (controllato il 12 novembre, senza leggerne il valore).
-- Sul cluster girano `frontend:0.4`, `gateway:0.3`, `edizioni:0.7`,
-  `ricette:0.2` (2 repliche), `magazzino:0.3`, `produzione:0.4` (2 repliche),
-  `pagamenti:0.1` e `notifiche:0.1` (2 repliche): 19 pod, con Istio 1.31.4 (istiod, i
-  sidecar nei microservizi e nel front-end, mTLS STRICT tra i sidecar, circuit
-  breaker su edizioni → ricette). Ogni microservizio ha la sua ServiceAccount,
-  e le AuthorizationPolicy permettono solo le chiamate previste.
-  Dopo un riavvio del PC servono di nuovo Docker Desktop e `minikube start`.
 
 ## Cronologia dei commit
 
@@ -88,11 +98,32 @@ e il punto esatto in cui siamo arrivati.
 | `ced8654` (PR #7) | 13 nov | **Edizioni: i 502, 503 e 504 di Istio diventano «Ricette non disponibile»** (edizioni 0.7, vedi sotto) |
 | `739c914` (PR #8) | 3 dic | **Identità e AuthorizationPolicy**: una ServiceAccount per servizio, deny-by-default con una ALLOW per servizio, `docs/demo-authz.md` (vedi sotto) |
 | `4096060` (PR #9) | 14 dic | Stato dei lavori dopo l'unione della PR #8 |
+| `4e3fc46` (PR #10) | 14 dic | **Consumer Kafka scalato**: Produzione a 2 repliche con un consumer per topic, test del publisher dell'outbox con due repliche, `docs/demo-kafka-scalato.md` (vedi sotto) |
+| `cd52661` (PR #11) | 21 dic | **Stripe resta dentro Pagamenti**: `MetodoDiPagamento`, messaggi di pagamento alla versione 2, i consumer leggono anche la 1 (vedi sotto) |
+| `f1125f7` (PR #11) | 21 dic | Gateway: controllo dell'`Origin` sul WebSocket degli avvisi |
+| `d935b0d` (PR #11) | 21 dic | Password dei database dal `.env`, non più in `docker-compose.yml` |
+| `4211c03` (PR #11) | 21 dic | Diagrammi UML, slide delle Project Review, stato dei lavori |
+| `ccc8299` (PR #12) | 21 dic | **Edizioni: creazione idempotente** dopo un esito incerto con Ricette (id dell'edizione deterministico) |
+| `729fa3f` (PR #12) | 21 dic | Nessuna password di default nelle configurazioni dei servizi |
+| `5c5e9ce` (PR #12) | 21 dic | Materiale per la discussione del 18 gennaio |
+| `bacc833` (PR #12) | 22 dic | **Presentazione finale** per la discussione del 18 gennaio, in `presentazione/` |
+| `764447b` (PR #12) | 22 dic | README più chiari: avvio rapido, guida tecnica, Kubernetes |
+| da `f562920` a `d638fe9` (`main`) | 22 dic | Sei commit sulla presentazione (UML e pattern del corso, ritocchi) e sul README (solo le tecnologie dei requisiti) |
+| `469245e` (PR #13) | 22 dic | Presentazione: tolto il link al repository dalla slide finale |
+| `16df370` | 22 dic | Password di Compose: le sei righe per chi ha già i volumi (vedi sotto) |
+| `ab65336` | 22 dic | `k8s/README.md`: comandi di verifica e scelte per l'orale recuperati |
+| `2975628` | 22 dic | Kubernetes: immagini nuove per il codice delle PR #11-#13 |
+| `1b835cb` | 22 dic | Guida tecnica: `DB_PASSWORD` nella Run configuration di IntelliJ |
+| questo file | 22 dic | Stato dei lavori dopo le PR #11-#13 |
 
-Le PR dalla #1 alla #9 sono unite in `main` con merge commit: quello della PR
-#4 è `3d00b6f`, quello della PR #5 è `7af367a`, quello della PR #6 è `1d63dad`
-(12 novembre), quello della PR #7 è `3b592e5` e quello della PR #8 è
-`18e7fc0` (3 dicembre), quello della PR #9 è `35db3d1` (14 dicembre).
+Le PR dalla #1 alla #13 sono unite in `main` con merge commit: quello della
+PR #4 è `3d00b6f`, quello della PR #5 è `7af367a`, quello della PR #6 è
+`1d63dad` (12 novembre), quello della PR #7 è `3b592e5` e quello della PR #8
+è `18e7fc0` (3 dicembre), quello della PR #9 è `35db3d1` e quello della PR
+#10 è `1829968` (14 dicembre), quello della PR #11 è `86033da` (21
+dicembre), quelli della PR #12 e della PR #13 sono `8905dbf` e `2cbf91d` (22
+dicembre). I sei commit sulla presentazione e quelli della sistemazione del 22
+dicembre sono direttamente su `main`, senza PR.
 
 ## Allineamento alla Project Review 2
 
@@ -156,6 +187,69 @@ e i punti aperti sono stati chiusi così.
   gateway 35, Notifiche 20, front-end 106, tutti verdi. Un test di
   `EdizioniIntegrazioneTest` è fallito una volta per un timeout di 2 s del
   WireMock di Ricette con la macchina carica, e ripetuto è passato.
+
+## Sistemazione dopo le PR #11-#13
+
+Richiesta del 22 dicembre: le scelte delle PR #11-#13 restano; si completa
+quello che mancava nella documentazione e nella configurazione, senza tornare
+indietro. Un commit per punto, push diretto su `main`.
+
+| Punto | Commit | Cosa |
+|---|---|---|
+| 0 | — | i test di `main` così com'era (`2cbf91d`), prima di toccare qualcosa |
+| 1 | `16df370` | `.env.example` (in commento) e «Avvio rapido» del README: le sei righe `<SERVIZIO>_DB_PASSWORD` per chi ha già i volumi di Compose, o `docker compose down -v`, che cancella i dati |
+| 2 | `ab65336` | `k8s/README.md`: la sezione «Comandi di verifica» e i punti di «Scelte e limiti» tolti dall'accorciamento |
+| 3 | `2975628` | i tag delle immagini nuove nei manifest e nei comandi di build, e come aggiornare un cluster che gira già |
+| 5 | `1b835cb` | `docs/guida-tecnica.md`: `DB_PASSWORD` nella Run configuration di IntelliJ |
+| 4 | questo file, per ultimo | in cima: tutto su `main`, le PR #11-#13 e questi commit; tolte le frasi sui branch che non ci sono più |
+
+- **Punto 0, test su `2cbf91d`** (container `maven:3.9-eclipse-temurin-21`
+  per i servizi Java, `npm test` per gli altri): edizioni 147, pagamenti 45
+  (3 saltati: `StripeVeroTest`, vuole la chiave vera), gateway 35, ricette 43,
+  magazzino 64, produzione 68, notifiche 20 (unità e integrazione), front-end
+  106 più la build. Tutti verdi al primo giro, anche i due test di
+  temporizzazione di edizioni e magazzino.
+- **Test alla fine:** dopo i cinque commit il codice dei servizi è lo stesso di
+  `2cbf91d` (cambiano solo documentazione, `.env.example` e manifest), quindi
+  gli esiti sono quelli del punto 0. I manifest si generano senza errori con
+  `kubectl kustomize k8s/` e `kubectl kustomize k8s/istio/`.
+- **Password di Compose.** Con il `.env` di prima, `docker compose config
+  --quiet` (che legge il `.env` senza stamparlo) si ferma subito:
+  `required variable EDIZIONI_DB_PASSWORD is missing a value`. Le vecchie
+  password erano il nome del servizio (`git show 1829968:docker-compose.yml`).
+  Le sei righe le aggiunge a mano ognuno nel proprio `.env`: non è stato
+  provato `docker compose up` con le righe nuove.
+- **Comandi di verifica.** Ne mancavano 65, non 69: due delle righe contate
+  erano testo e due differivano solo per gli spazi. Sono tornati tutti,
+  controllati sul codice di oggi (nomi di policy, tabelle e colonne delle
+  entità, 19 pod), tranne quelli che non valevano più e sono stati riscritti:
+  - le prove di rete dal container dell'applicazione passano da Envoy, che
+    accetta sempre la connessione: ora partono da `istio-proxy` o da un pod
+    senza sidecar. Lo stesso errore c'era nella prova gRPC di magazzino, ora
+    corretta;
+  - gli strumenti di Kafka hanno `KAFKA_HEAP_OPTS=-Xmx128m`; il topic di prova
+    riceve i messaggi da `echo` dentro `kafka-0`, non dallo stdin di
+    PowerShell; i consumer si fermano da soli (`--timeout-ms`).
+
+  Il comando per macOS/Linux del Secret del gateway ora toglie la chiave di
+  Stripe e le password di Compose, come `crea-secret.ps1`.
+- **Immagini.** Dopo `1829968` sono cambiati tutti e otto i servizi; anche
+  ricette, magazzino e produzione, per l'`application.yml` senza password di
+  default. Ogni tag sale di uno.
+- **Ordine dell'aggiornamento.** Le versioni nuove di Edizioni, Pagamenti e
+  Notifiche leggono anche i messaggi v1, quelle vecchie scartano i v2 (dead
+  letter, e la prenotazione scade dopo 15 minuti). Non c'è un ordine sicuro
+  con un servizio vecchio e uno nuovo accesi insieme: si fermano tutti e tre e
+  ripartono alla versione nuova; i messaggi del frattempo aspettano nei topic.
+  Gli altri Deployment due alla volta, per gli 8 GiB.
+- **Verificato sul codice:** con l'id deterministico un secondo salvataggio
+  della stessa edizione dà 409 e non sovrascrive niente (`@Version` nullo →
+  `persist` → vincolo sulla chiave), e Ricette accetta già l'utilizzo ripetuto
+  dalla stessa edizione.
+- **Non provato:** il deploy delle immagini nuove e la prova del pagamento
+  (`CARTA_DI_PROVA` → CONFERMATA, `CARTA_DI_PROVA_RIFIUTATA` → ANNULLATA,
+  niente in `pagamenti.dlt` ed `edizioni.dlt`): il 22 dicembre Minikube era
+  spento.
 
 ## Istio e circuit breaker
 
@@ -1773,8 +1867,13 @@ c'erano già. Il dettaglio è in
   per verificare, poi stop in attesa dell'ok.
 - **Niente commit finché non lo dici**, e niente push se non richiesto.
 - Nei commit e nelle PR nessuna riga "Co-Authored-By: Claude".
-- Le PR si aprono con la GitHub CLI (`gh`, installata il 10 novembre, login
-  come `alez24`) e si uniscono con merge commit.
+- Messaggi di commit in italiano, che dicono cosa cambia.
+- **Dal 22 dicembre c'è solo `main`:** un commit per punto e push diretto su
+  `main`, con i compagni avvisati di non pushare nel frattempo. Se `git pull`
+  trova commit nuovi di qualcun altro, ci si ferma e lo si dice prima di
+  andare avanti. (Fino alla PR #13 si lavorava su un branch, con una PR
+  aperta con la GitHub CLI, `gh`, login `alez24`, e unita con merge commit.)
+- Non si rimette nel repository il nome del gruppo.
 - **Il `.env` non si legge né si stampa.** I segreti li leggono Compose e
   `kubectl` (`crea-secret.ps1`), e si verificano dentro i container.
 - Si seguono le convenzioni di edizioni e ricette: resource server, test con
@@ -1835,9 +1934,11 @@ docker run --rm -v "${PWD}:/repo" -v ginvault-m2:/root/.m2 -v /var/run/docker.so
 # Cluster
 minikube start
 kubectl get pods -n ginvault
-kubectl exec -n ginvault kafka-0 -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group produzione
-kubectl exec -n ginvault kafka-0 -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group edizioni
-kubectl exec -n ginvault kafka-0 -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group notifiche
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group produzione
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group edizioni
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group notifiche
+# Le immagini che girano (dopo le PR #11-#13: edizioni 0.8, pagamenti 0.2, ...)
+kubectl get deploy -n ginvault -o custom-columns='NOME:.metadata.name,IMMAGINE:.spec.template.spec.containers[0].image'
 kubectl logs -n ginvault -l app.kubernetes.io/name=produzione -c produzione --prefix --tail=20   # i due pod
 ```
 
@@ -1848,6 +1949,11 @@ PowerShell come amministratore, con Compose spento.
 
 Il codice è finito: tutti i passi del piano, i quattro plus e l'allineamento
 alla Project Review 2 (vedi sopra). Resta il lavoro «da esame»:
+
+- **il cluster con le immagini nuove**: costruirle, applicarle come in
+  [«Aggiornare un cluster che gira già»](../k8s/README.md#aggiornare-un-cluster-che-gira-già)
+  e provare il pagamento (`CARTA_DI_PROVA` → CONFERMATA,
+  `CARTA_DI_PROVA_RIFIUTATA` → ANNULLATA, niente nei dead letter topic);
 
 - **la presentazione finale** (sezione 6 del piano), in `presentazione/`:
   obiettivi, le tre storie, DDD strategico, l'architettura con la legenda
