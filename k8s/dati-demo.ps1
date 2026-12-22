@@ -62,8 +62,8 @@ $servizi = @('edizioni', 'ricette', 'produzione', 'magazzino', 'pagamenti', 'not
 $primaOndata = @('edizioni', 'ricette', 'magazzino')
 $secondaOndata = @('produzione', 'pagamenti', 'notifiche')
 
-$EDIZIONE_ELENA = 'd2000000-0000-4000-8000-000000000001'
-$EDIZIONE_GIULIA = 'd2000000-0000-4000-8000-000000000002'
+$EDIZIONE_ELENA = '3d3c28c9-f9d6-4ca7-9c47-3ff5e2f4e225'
+$EDIZIONE_GIULIA = '15837c08-5132-4ee6-88f3-42658baf517e'
 
 function Write-Passo([string]$testo) {
     Write-Host ''

@@ -12,15 +12,15 @@
 BEGIN;
 
 INSERT INTO formulazione (id, botanica_di_stagione, edizione_id, nome, revisione, stato, versione_scelta) VALUES
-  ('d1000000-0000-4000-8000-000000000001', 'lavanda', 'd2000000-0000-4000-8000-000000000001',
+  ('cb558565-b3e6-4273-97b8-20bd720f4f33', 'lavanda', '3d3c28c9-f9d6-4ca7-9c47-3ff5e2f4e225',
    'Gin alla lavanda d''autunno', 0, 'USATA', 1),
-  ('d1000000-0000-4000-8000-000000000002', 'lavanda', 'd2000000-0000-4000-8000-000000000002',
+  ('6e4339c2-db4d-4d3f-a0a3-2fa92699a483', 'lavanda', '15837c08-5132-4ee6-88f3-42658baf517e',
    'Gin alla lavanda d''estate', 0, 'USATA', 1);
 
 WITH prove AS (
   INSERT INTO prova_di_assaggio (registrata_il, versione, formulazione_id)
   SELECT now() - interval '1 day', 1, id FROM formulazione
-  WHERE id IN ('d1000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000002')
+  WHERE id IN ('cb558565-b3e6-4273-97b8-20bd720f4f33', '6e4339c2-db4d-4d3f-a0a3-2fa92699a483')
   RETURNING id
 )
 INSERT INTO dose (prova_id, botanica, grammi_per_bottiglia, posizione)
