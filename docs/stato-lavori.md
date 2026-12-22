@@ -48,16 +48,22 @@ e il punto esatto in cui siamo arrivati.
   pushati: l'errore di Maven su `giacenze-api:0.2.0` nei problemi frequenti
   (`2db8810`) e il test del 403 sull'`Origin` del WebSocket con un utente
   loggato (`842a150`).
+- **Pagamento con Stripe e interfaccia** (22 dicembre, branch
+  `pagamento-stripe`, partito da `miglioramenti-demo`, da non unire prima della
+  PR #14; vedi [la sezione](#pagamento-con-stripe-e-interfaccia)): il modulo
+  della carta di Stripe al posto del menu (`4a00999`), la prenotazione in tre
+  passi con ricevuta e annullamento (`c3abb88`), campanella, home per ruolo,
+  tracciabilità illustrata e stagioni (`6f4784c`), poi tag, deploy e documenti.
 - **Da fare a mano, una volta, da chi ha già avviato Compose:** le sei righe
   `<SERVIZIO>_DB_PASSWORD` nel proprio `.env` (README, «Avvio rapido»). Senza,
   `docker compose up` si ferma subito.
-- **Il cluster gira con il codice di `miglioramenti-demo` (deploy provato il
+- **Il cluster gira con il codice di `pagamento-stripe` (deploy provato il
   22 dicembre).** Prima le immagini delle PR #11-#13, applicate come in
   [«Aggiornare un cluster che gira già»](../k8s/README.md#aggiornare-un-cluster-che-gira-già)
   (Edizioni, Pagamenti e Notifiche insieme). Poi quelle del branch, l'ultima
-  volta il 22 dicembre alle 16:30: `edizioni:0.10`, `produzione:0.7`,
-  `gateway:0.6`, `frontend:0.8`; restano `ricette:0.3`, `magazzino:0.4`,
-  `pagamenti:0.2`, `notifiche:0.2`. 19 pod Running, dead letter topic vuoti.
+  volta il 22 dicembre sera con `pagamento-stripe`: `edizioni:0.11`,
+  `pagamenti:0.3`, `frontend:0.9`; restano `produzione:0.7`, `gateway:0.6`,
+  `ricette:0.3`, `magazzino:0.4`, `notifiche:0.2`. 19 pod Running, dead letter topic vuoti.
 - **La prova del pagamento è fatta a metà.** La Visa di prova
   (`CARTA_DI_PROVA`, prenotazione `e38da825`, dal browser dell'utente) è
   diventata CONFERMATA, con `RichiestaPagamento` e `PagamentoRiuscito` alla
@@ -400,6 +406,67 @@ solo se mancano, e cambiarli duplicherebbe i dati nei database che ci sono già.
   stagione nel modulo dell'edizione, la tracciabilità (anche da cliente) e la
   conferma della maggiore età nell'area soci, le tre storie sui dati demo.
 - La metà della prova del pagamento con la carta rifiutata.
+
+## Pagamento con Stripe e interfaccia
+
+Branch `pagamento-stripe`, da `miglioramenti-demo` (22 dicembre), un commit per
+passo.
+
+| Passo | Commit | Cosa |
+|---|---|---|
+| 1 | `4a00999` | **Pagamento.** Stripe Payment Element, solo carte e senza Link, nello stile del sito. Il browser crea un ConfirmationToken e manda a Edizioni solo quell'id, come `metodoPagamento` opaco. `RichiestaPagamento` v3 e `PagamentoRiuscito` con la carta per la ricevuta; le versioni di prima si leggono ancora. `GET /api/pagamenti/configurazione` dà la chiave pubblicabile. CSP: solo i domini della guida di Stripe |
+| 2 | `c3abb88` | **Tre passi.** Quantità, pagamento, conferma con ricevuta e ritiro. `POST /prenotazioni/{id}/annullamento` prima di pagare; con il pagamento partito risponde 409 `PAGAMENTO_IN_CORSO` |
+| 3 | `6f4784c` | **Interfaccia.** Campanella con i non letti, «Per te, oggi» nella home per ogni ruolo, tracciabilità come sentiero illustrato, colore e disegno per stagione |
+| 4 | questo commit | **Chiusura.** Test, tag, deploy, documenti, demo di Giulia |
+
+### Scelte
+
+- **Doppio clic:** tre difese. Il pulsante si blocca al primo clic; Edizioni
+  blocca la riga dell'edizione e accetta una sola richiesta per prenotazione
+  (409); Pagamenti usa l'id della prenotazione come chiave di idempotenza.
+- **Annullamento contro pagamento:** i due bloccano la stessa riga, quindi ne
+  passa uno solo. Se il pagamento è già partito, decide il suo esito.
+- **3D Secure:** non gestito. Il pagamento parte dal server quando il browser
+  ha già ricevuto il 202, quindi la carta che lo chiede risulta rifiutata, con
+  il motivo. È tra i limiti della [guida tecnica](guida-tecnica.md#limiti-noti).
+- **Il riferimento della carta non si salva** in Edizioni: vale una volta sola.
+- **Un solo WebSocket** per tutto il sito, aperto da socio e da cliente. Resta
+  montato al cambio di ruolo.
+- **Home:** al massimo quattro voci. Un servizio che non risponde lascia vuota
+  la sua parte, da distillatore e da responsabile acquisti.
+- **Trovato con gli screenshot:** la lista dei tre passi usava la classe
+  `.passi` della home, che sul telefono scorreva in orizzontale. Corretto.
+
+### Test e prove
+
+| Servizio | Test |
+|---|---|
+| edizioni | 167 |
+| pagamenti | 61, 6 saltati senza chiave (`StripeVeroTest`) |
+| `StripeVeroTest` con lo Stripe vero, in modalità test | 6 su 6 |
+| notifiche | 20 (codice non cambiato) |
+| front-end | 138, `tsc -b`, e i test e la build dentro `frontend:0.9` |
+
+Gateway, produzione, ricette e magazzino non sono cambiati e non sono stati
+rilanciati.
+
+**Deploy** (22 dicembre, sera): `edizioni:0.11`, `pagamenti:0.3`,
+`frontend:0.9`; gli altri invariati. 19 pod Running, dead letter topic vuoti,
+il vincolo della causa aggiornato dalla migrazione, le 56 prenotazioni
+dell'antefatto al loro posto. Dati demo non rilanciati. Il `pg_dump` di prima è
+in `%USERPROFILE%\ginvault-backup\20261222-190937-prima-pagamento-stripe`.
+
+**Manca sul cluster `STRIPE_PUBLISHABLE_KEY`:** finché non è nel `.env` e non si
+rilancia `.\k8s\crea-secret.ps1` (poi `kubectl rollout restart
+deployment/pagamenti -n ginvault`), si prenota ma non si paga.
+
+### Non provato
+
+- Dal browser con il login: il modulo di Stripe con le due carte, la ricevuta,
+  l'annullamento, la campanella e la home con i dati veri.
+- Gli screenshot (prima e dopo, 1440 e 390 px) hanno i dati di un backend finto
+  e il modulo di Stripe non configurato: sono in
+  `%USERPROFILE%\ginvault-screenshot\passo3-interfaccia`.
 
 ## Istio e circuit breaker
 
@@ -2090,7 +2157,7 @@ kubectl get pods -n ginvault
 kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group produzione
 kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group edizioni
 kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group notifiche
-# Le immagini che girano (edizioni 0.9, produzione 0.6, gateway 0.5, frontend 0.7, ...)
+# Le immagini che girano
 kubectl get deploy -n ginvault -o custom-columns='NOME:.metadata.name,IMMAGINE:.spec.template.spec.containers[0].image'
 kubectl logs -n ginvault -l app.kubernetes.io/name=produzione -c produzione --prefix --tail=20   # i due pod
 # Dati demo da capo (backup in %USERPROFILE%\ginvault-backup, poi chiede di scrivere AZZERA)
@@ -2107,8 +2174,11 @@ alla Project Review 2 (vedi sopra). Resta il lavoro «da esame»:
 
 - **la PR #14**: provarla dal browser sul cluster (vedi
   [Miglioramenti per la demo](#miglioramenti-per-la-demo)), poi unirla;
-- **la carta rifiutata**: una prenotazione con `CARTA_DI_PROVA_RIFIUTATA` deve
-  diventare ANNULLATA, senza niente nei dead letter topic;
+- **il branch `pagamento-stripe`**: provarlo dal browser (vedi
+  [Pagamento con Stripe e interfaccia](#pagamento-con-stripe-e-interfaccia)),
+  poi la PR, dopo la #14;
+- **la carta rifiutata**: una prenotazione pagata con `4000 0000 0000 0002`
+  deve diventare ANNULLATA, senza niente nei dead letter topic;
 
 - **la presentazione finale** (sezione 6 del piano), in `presentazione/`:
   obiettivi, le tre storie, DDD strategico, l'architettura con la legenda

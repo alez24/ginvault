@@ -11,10 +11,11 @@ In questa demo:
    **7 giorni di prelazione** per i soci;
 2. prima di Giulia altri soci hanno già confermato **111 bottiglie**
    (l'antefatto, scritto nel database);
-3. Giulia prenota **2 bottiglie a 45 €** e prova a pagare con la **carta
-   rifiutata**: la SAGA annulla la prenotazione e le bottiglie tornano libere;
-4. Giulia prenota di nuovo e paga con la **Visa di prova**: la prenotazione si
-   conferma con le bottiglie **112 e 113**, e l'avviso arriva in diretta;
+3. Giulia prenota **2 bottiglie a 45 €**, scrive nel modulo di Stripe la
+   **carta che la banca rifiuta** (`4000 0000 0000 0002`): la SAGA annulla la prenotazione e le bottiglie tornano libere;
+4. Giulia prenota di nuovo e paga con la **Visa di prova**
+   (`4242 4242 4242 4242`): la prenotazione si conferma con le bottiglie
+   **112 e 113**, compare la ricevuta e l'avviso arriva in diretta;
 5. Elena registra la consegna da **10,8 kg**: la tiratura scende a **540** da
    sola, e a Giulia arriva in diretta «Le tue bottiglie, la 112 e la 113,
    restano tue.».
@@ -25,8 +26,9 @@ le due repliche di Notifiche e la scadenza.
 La SAGA del pagamento e gli avvisi:
 
 ```
-Giulia: Paga ──► edizioni  outbox ──► pagamenti.comandi   RichiestaPagamento       (chiave: id della prenotazione)
-                                         └─► pagamenti ── HTTPS ──► Stripe (modalità test: CARTA_DI_PROVA diventa pm_card_visa solo qui)
+Giulia: Paga ──► Stripe (iframe del modulo): la carta diventa un ConfirmationToken, ctoken_...
+             ──► edizioni  outbox ──► pagamenti.comandi   RichiestaPagamento v3    (chiave: id della prenotazione; ctoken_... opaco)
+                                         └─► pagamenti ── HTTPS ──► Stripe: crea e conferma il PaymentIntent con il token
                  pagamenti outbox ──► pagamenti.esiti     PagamentoRiuscito / PagamentoFallito
                                          ├─► edizioni: conferma con i numeri 112 e 113, oppure annulla e libera le bottiglie
                                          └─► notifiche: solo RimborsoEseguito (gli altri esiti li ignora)
@@ -53,24 +55,29 @@ Al passo 6 Elena sceglie, nel modulo dell'ordine, l'edizione d'estate.
   [`k8s/README.md`](../k8s/README.md#demo-completa), passi 1–4, con queste immagini:
 
   ```powershell
-  minikube image ls | Select-String ginvault    # frontend:0.8, gateway:0.6, edizioni:0.10, ricette:0.3, magazzino:0.4, produzione:0.7, pagamenti:0.2, notifiche:0.2
+  minikube image ls | Select-String ginvault    # frontend:0.9, gateway:0.6, edizioni:0.11, ricette:0.3, magazzino:0.4, produzione:0.7, pagamenti:0.3, notifiche:0.2
   ```
 
 - `minikube tunnel` aperto in una PowerShell **da amministratore**.
-- **La chiave di test di Stripe nel `.env`**, in una riga sola:
-  `STRIPE_SECRET_KEY=sk_test_...` (dashboard di Stripe, modalità test,
-  Sviluppatori → Chiavi API → Chiave segreta). Poi:
+- **Le due chiavi di test di Stripe nel `.env`**, una per riga (dashboard di
+  Stripe, modalità test, Sviluppatori → Chiavi API), dello stesso account:
+  `STRIPE_SECRET_KEY=sk_test_...` (la chiave segreta, per Pagamenti) e
+  `STRIPE_PUBLISHABLE_KEY=pk_test_...` (la pubblicabile, per il modulo nel
+  browser). Poi:
 
   ```powershell
-  .\k8s\crea-secret.ps1                                        # deve dire "secret/pagamenti-stripe: chiave di test presente"
+  .\k8s\crea-secret.ps1                                        # deve dire "chiave segreta di test presente" e "chiave pubblicabile di test presente"
   kubectl rollout restart deployment/pagamenti -n ginvault
   kubectl rollout status deployment/pagamenti -n ginvault
   # Count 0: pagamenti ha la chiave (altrimenti scrive "STRIPE_SECRET_KEY non impostata")
   kubectl logs -n ginvault deploy/pagamenti | Select-String -SimpleMatch 'STRIPE_SECRET_KEY non impostata' | Measure-Object
   ```
 
-  Senza la chiave la prenotazione resta «Pagamento in corso»: pagamenti riprova
-  quattro volte e poi manda il comando in `pagamenti.dlt`.
+  Senza la chiave segreta la prenotazione resta «Pagamento in corso»: pagamenti
+  riprova quattro volte e poi manda il comando in `pagamenti.dlt`. Senza la
+  pubblicabile il modulo non compare («Pagamento con carta non configurato»): si
+  prenota e si annulla, ma non si paga.
+- Internet nel browser: il modulo della carta arriva da `js.stripe.com`.
 - Un account con **tre ruoli**: SOCIO per Giulia, DISTILLATORE per Marco e
   RESP_ACQUISTI per Elena. Si agisce con un ruolo alla volta, da **«Agisci
   come»** in alto: la stessa identità (ad esempio
@@ -125,7 +132,8 @@ Atteso:
 Il nome che vede Giulia viene dalla stagione dell'annuncio: a novembre è
 «Edizione d'autunno 2026». Il ritiro è una masterclass in distilleria, il primo
 sabato dopo sei settimane dall'annuncio: per un annuncio dell'11 novembre,
-sabato 26 dicembre. Il colore lavanda è solo per le edizioni d'estate.
+sabato 26 dicembre. Ogni stagione ha il suo colore e il suo disegno: la lavanda
+e il sole sono dell'estate.
 
 ## 3. L'antefatto: 111 bottiglie già confermate
 
@@ -152,14 +160,21 @@ provata da `SagaPagamentoTest` di edizioni.
 
 ## 4. Giulia prova la carta rifiutata
 
-**Area soci**: in «Da prenotare» c'è l'edizione, «In prelazione fino al …».
-Aprila.
+Nella home, da **Socio del club**, «Per te, oggi» propone l'edizione da
+prenotare: **Prenota** apre la sua pagina (oppure **Area soci** → «Da
+prenotare»). Sopra il modulo ci sono i tre passi: **Quantità**, **Pagamento**,
+**Conferma**.
 
 1. **Prenota le tue bottiglie**: 2 bottiglie, 90,00 €, spunta «Confermo di
    avere almeno 18 anni» → **Prenota 2 bottiglie**.
    La nota dice che ci sono 15 minuti per pagare.
-2. **Paga la prenotazione**: «2 bottiglie a 45,00 €: 90,00 €. Da pagare entro
-   le HH:MM, tra 14 minuti». Scegli **Carta rifiutata** → **Paga 90,00 €**.
+2. Facoltativo: **Annulla la prenotazione** e conferma. La pagina dice
+   «Prenotazione annullata», le 2 bottiglie tornano disponibili e si riparte
+   dal passo 1. Nel database la causa è `RINUNCIA`.
+3. **Paga la prenotazione**: «2 bottiglie a 45,00 €: 90,00 €. Da pagare entro
+   le HH:MM, tra 14 minuti». Nel modulo di Stripe scrivi la carta
+   **`4000 0000 0000 0002`**, una scadenza futura e un CVC qualsiasi (i numeri
+   sono nel riquadro «Modalità test») → **Paga 90,00 €**.
 
 Atteso:
 
@@ -168,26 +183,33 @@ Atteso:
 - dopo un paio di secondi «**Pagamento non riuscito** — La banca ha rifiutato
   la carta.», e di nuovo il modulo per prenotare: le 2 bottiglie sono tornate
   libere, e l'annullata non conta nel limite di 2;
-- in **Area soci** l'avviso «Pagamento non riuscito» — «La prenotazione di 2
+- il bollino della **campanella** in alto, e in **Area soci** l'avviso
+  «Pagamento non riuscito» — «La prenotazione di 2
   bottiglie dell'edizione con lavanda è annullata. …», e la prenotazione tra le
   annullate.
 
 Nei log: in pagamenti `prenotazione ... NON pagata, 90,00 ... con
-CARTA_DI_PROVA_RIFIUTATA (...)`, in edizioni `PagamentoFallito ... annullata
+CARTA_INSERITA (...)`, in edizioni `PagamentoFallito ... annullata
 (PAGAMENTO_RIFIUTATO ...), bottiglie tornate libere`.
 
 ## 5. Giulia paga con la Visa di prova: la 112 e la 113
 
-Nella stessa pagina: **Prenota 2 bottiglie** → **Visa di prova** → **Paga 90,00 €**.
+Nella stessa pagina: **Prenota 2 bottiglie** → carta **`4242 4242 4242 4242`**,
+scadenza futura, CVC qualsiasi → **Paga 90,00 €**.
 
 Atteso, in un paio di secondi:
 
-- «**Pagamento riuscito** — Hai pagato 90,00 € per 2 bottiglie. Le tue
-  bottiglie sono la 112 e la 113.»;
+- il passo **Conferma**: «**Pagamento riuscito: le bottiglie sono tue**», con la
+  112 e la 113, la **ricevuta** (2 × 45,00 €, totale, «Visa •••• 4242», data,
+  riferimento `pi_...`) e il **ritiro**. Resta anche ricaricando la pagina,
+  per 15 minuti o finché non si preme **Chiudi la ricevuta**;
 - in alto «Le tue bottiglie: **n. 112 e 113 di 600**», con i due cartellini
   sulle bottiglie, e il ritiro alla masterclass;
-- in **Area soci** l'avviso «Prenotazione confermata»: è arrivato dal
-  WebSocket, senza ricaricare. Chiuderlo lo segna come letto;
+- la **campanella** segna un avviso in più, «Prenotazione confermata»: è
+  arrivato dal WebSocket, senza ricaricare. Aprirlo dalla tendina lo segna come
+  letto;
+- la tracciabilità, un sentiero con un disegno per tappa, finisce con «Le tue
+  bottiglie»;
 - il modulo non c'è più: «Hai già prenotato 2 bottiglie: è il massimo per
   persona in prelazione.».
 
@@ -198,7 +220,10 @@ gateway dura 5 minuti: alla scadenza Notifiche chiude con **4001** e il
 front-end si ricollega subito, con un JWT nuovo.
 
 Nella dashboard di Stripe, modalità test, in **Pagamenti**: un pagamento da
-90,00 € riuscito e uno rifiutato. Nei metadati ci sono solo gli id della
+90,00 € riuscito e uno rifiutato. Un doppio clic su **Paga** non ne crea un
+altro: il pulsante si blocca, Edizioni accetta una sola richiesta per
+prenotazione (409 `PAGAMENTO_GIA_RICHIESTO`) e Pagamenti usa l'id della
+prenotazione come chiave di idempotenza. Nei metadati ci sono solo gli id della
 prenotazione e dell'edizione, nessun dato di Giulia.
 
 ## 6. Elena: la consegna da 10,8 kg, e l'avviso a Giulia
@@ -292,13 +317,16 @@ scadenza, Edizioni chiede il rimborso a Pagamenti (lo provano
 | Prenotazione di 2 bottiglie in prelazione | 201, da pagare, quota SOCI, 90,00 € |
 | Una terza bottiglia | il modulo non la offre; l'API risponde 409 `LIMITE_PER_PERSONA` |
 | Prenotazione senza la conferma della maggiore età | in prelazione come online, il modulo chiede «Confermo di avere almeno 18 anni» e senza la spunta non parte; l'API senza `"maggiorenne": true` risponde 409 `MAGGIORE_ETA_NON_CONFERMATA` |
-| Pagamento con una carta fuori dal menu | 400, con `metodiAccettati` |
-| Pagamento con la carta rifiutata | 202, poi annullata (`PAGAMENTO_RIFIUTATO`), bottiglie libere, avviso |
-| Pagamento con la Visa di prova | 202, poi confermata con 112 e 113 (dopo le 111 dell'antefatto), avviso |
+| Pagamento senza il riferimento del modulo | 400 |
+| Una carta che chiede il 3D Secure (`4000 0025 0000 3155`) | 202, poi annullata con il motivo scritto: GinVault non gestisce il 3D Secure |
+| Annullare prima di pagare | annullata (`RINUNCIA`), bottiglie libere, avviso |
+| Annullare con il pagamento già partito | 409 `PAGAMENTO_IN_CORSO`: decide l'esito del pagamento |
+| Pagamento con la carta `4000 0000 0000 0002` | 202, poi annullata (`PAGAMENTO_RIFIUTATO`), bottiglie libere, avviso |
+| Pagamento con la carta `4242 4242 4242 4242` | 202, poi confermata con 112 e 113 (dopo le 111 dell'antefatto), avviso |
 | Pagare due volte | 409 `PAGAMENTO_GIA_RICHIESTO` |
 | Consegna da 10,8 kg | tiratura 540, SOCI resta 300, ONLINE 90; avviso con i numeri a Giulia |
 | Un pod di notifiche cancellato | WebSocket chiuso con 1001 e riaperto sull'altro pod |
-| Nessuna chiave di Stripe | «Pagamento in corso» senza esito; il comando finisce in `pagamenti.dlt` |
+| Nessuna chiave segreta di Stripe | «Pagamento in corso» senza esito; il comando finisce in `pagamenti.dlt` |
 | Tempo scaduto | annullata (`SCADUTA`) entro 30 s, bottiglie libere, avviso |
 
 ## Ripetere la demo
@@ -317,7 +345,7 @@ Se la sessione scade, le pagine rispondono 401 e il WebSocket si chiude con
 ## Con Docker Compose
 
 La storia funziona uguale su `http://localhost` con `docker compose up` (e il
-tunnel chiuso). La chiave di Stripe la legge Compose dalla stessa riga del
+tunnel chiuso). Le chiavi di Stripe le legge Compose dalle stesse righe del
 `.env`. Nei comandi cambia solo il modo di arrivare ai container:
 
 | Su Minikube | Con Compose |
@@ -330,6 +358,10 @@ In Compose notifiche ha una replica sola: la prova del passo 8 è solo su
 Minikube.
 
 ## Come è stata verificata
+
+Le prove di novembre qui sotto usavano il menu delle carte di prova; dal 22
+dicembre c'è il modulo di Stripe, verificato come scritto in
+[`stato-lavori.md`](stato-lavori.md#pagamento-con-stripe-e-interfaccia).
 
 - **La catena completa, l'11 novembre, in Docker Compose**, con il codice di
   questo branch. I servizi verificavano JWT di prova firmati da una chiave

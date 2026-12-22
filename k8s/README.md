@@ -127,9 +127,9 @@ Da PowerShell, nella cartella del progetto:
 
 ```powershell
 # 1) Immagini, costruite DENTRO il nodo Minikube (nessun registry)
-minikube image build -t ginvault/edizioni:0.10 .\edizioni
+minikube image build -t ginvault/edizioni:0.11 .\edizioni
 minikube image build -t ginvault/ricette:0.3  .\ricette
-minikube image build -t ginvault/pagamenti:0.2 .\pagamenti
+minikube image build -t ginvault/pagamenti:0.3 .\pagamenti
 minikube image build -t ginvault/notifiche:0.2 .\notifiche
 #    magazzino e produzione hanno bisogno anche del modulo giacenze-api, che sta
 #    fuori dalla loro cartella: un secondo build context con nome, che
@@ -140,7 +140,7 @@ docker build --build-context giacenze-api=giacenze-api -t ginvault/produzione:0.
 minikube image load ginvault/magazzino:0.4
 minikube image load ginvault/produzione:0.7
 minikube image build -t ginvault/gateway:0.6  .\gateway
-minikube image build -t ginvault/frontend:0.8 .\frontend   # npm ci, test e build di Vite dentro l'immagine
+minikube image build -t ginvault/frontend:0.9 .\frontend   # npm ci, test e build di Vite dentro l'immagine
 
 # 2) Namespace e Secret (legge il .env, non stampa i valori)
 .\k8s\crea-secret.ps1
@@ -185,8 +185,8 @@ e con una nuova chiave di firma, quindi va rifatto il login.
 
 ### Aggiornare un cluster che gira già
 
-Le immagini di oggi sono `edizioni:0.10`, `pagamenti:0.2`, `notifiche:0.2`,
-`gateway:0.6`, `frontend:0.8`, `ricette:0.3`, `magazzino:0.4` e
+Le immagini di oggi sono `edizioni:0.11`, `pagamenti:0.3`, `notifiche:0.2`,
+`gateway:0.6`, `frontend:0.9`, `ricette:0.3`, `magazzino:0.4` e
 `produzione:0.7`. Rispetto alle PR #11-#13 (`edizioni:0.8`, `gateway:0.4`,
 `frontend:0.5`, `produzione:0.5`: messaggi di pagamento alla versione 2,
 creazione idempotente delle edizioni, controllo dell'Origin sul WebSocket,
@@ -194,23 +194,29 @@ nessuna password di default negli `application.yml`) cambiano:
 
 - `gateway:0.6`: il ruolo attivo («Agisci come…»), il JWT porta solo quello,
   e ogni account è anche CLIENTE;
-- `edizioni:0.10`: la stagione dell'edizione (con la migrazione delle edizioni
-  che ci sono già) e la conferma della maggiore età per ogni acquisto, anche
-  in prelazione;
+- `edizioni:0.11`: la stagione dell'edizione (con la migrazione delle edizioni
+  che ci sono già), la conferma della maggiore età per ogni acquisto, il
+  metodo di pagamento opaco (`RichiestaPagamento` v3) e l'annullamento prima di
+  pagare (con la migrazione del vincolo sulla causa);
+- `pagamenti:0.3`: legge `RichiestaPagamento` v3 (e ancora v1 e v2), conferma il
+  pagamento con il token del modulo e dà al browser la chiave pubblicabile
+  (`GET /configurazione`). Prima si rilancia `crea-secret.ps1`, con
+  `STRIPE_PUBLISHABLE_KEY` nel `.env`;
 - `produzione:0.7`: la tracciabilità dei lotti per l'area soci, anche per il
   cliente con una prenotazione confermata (tabella `acquisto_confermato`,
   dagli eventi `PrenotazioneConfermata`), e il tetto di 600 bottiglie
   producibili (con la migrazione dei piani);
-- `frontend:0.8`: le pagine di tutto questo, «Le tue bottiglie» per il
-  cliente, e l'impaginazione nuova di area soci, edizione e piano.
+- `frontend:0.9`: le pagine di tutto questo, «Le tue bottiglie» per il
+  cliente, il modulo di Stripe, la prenotazione in tre passi, la campanella e la
+  home per ruolo.
 
 Le migrazioni partono da sole all'avvio e si possono ripetere. Prima si
 costruiscono tutte le immagini, con i comandi del passo 1 di
 [Avvio da cluster vuoto](#avvio-da-cluster-vuoto).
 
 **Edizioni, Pagamenti e Notifiche si aggiornano insieme.** Le versioni nuove
-leggono anche i messaggi della versione 1, ma quelle vecchie scartano la 2: se
-uno dei tre resta indietro, `RichiestaPagamento` v2 o `PagamentoRiuscito` v2
+leggono anche i messaggi di prima, ma quelle vecchie scartano i nuovi: se
+uno dei tre resta indietro, `RichiestaPagamento` v3 o `PagamentoRiuscito` v2
 finiscono in `pagamenti.dlt` o in `edizioni.dlt`, e la prenotazione si annulla
 da sola dopo 15 minuti, anche se la carta era buona. Per questo si fermano
 prima tutti e tre, e ripartono già alla versione nuova: i messaggi arrivati
@@ -242,9 +248,8 @@ kubectl get pods -n ginvault
 kubectl get deploy -n ginvault -o custom-columns='NOME:.metadata.name,IMMAGINE:.spec.template.spec.containers[0].image'
 ```
 
-Poi una prenotazione dal browser con la **Visa di prova** (`CARTA_DI_PROVA`)
-deve diventare CONFERMATA, una con la **Carta rifiutata**
-(`CARTA_DI_PROVA_RIFIUTATA`) ANNULLATA, e nei dead letter topic non deve
+Poi una prenotazione dal browser con la carta `4242 4242 4242 4242` deve
+diventare CONFERMATA, una con `4000 0000 0000 0002` ANNULLATA, e nei dead letter topic non deve
 arrivare niente di nuovo:
 
 ```powershell
@@ -258,9 +263,9 @@ ripetuto per ogni database):
 
 ```bash
 kubectl apply -f k8s/namespace.yaml
-# al gateway solo le sue righe: non la chiave di Stripe né le password di Compose
+# al gateway solo le sue righe: non le chiavi di Stripe né le password di Compose
 kubectl create secret generic gateway-segreti -n ginvault \
-    --from-env-file=<(grep -vE '^\s*(STRIPE_SECRET_KEY|[A-Z]+_DB_PASSWORD)\s*=' .env) \
+    --from-env-file=<(grep -vE '^\s*(STRIPE_[A-Z_]+|[A-Z]+_DB_PASSWORD)\s*=' .env) \
     --dry-run=client -o yaml | kubectl apply --server-side --field-manager crea-secret -f -
 kubectl get secret edizioni-db -n ginvault >/dev/null 2>&1 || \
   kubectl create secret generic edizioni-db -n ginvault \
@@ -329,7 +334,7 @@ Deployment → ReplicaSet → Pod: il ReplicaSet ricrea il pod se muore.
 
 | | edizioni-db | edizioni | gateway | frontend |
 |---|---|---|---|---|
-| Immagine | `postgres:17-alpine` | `ginvault/edizioni:0.10` | `ginvault/gateway:0.6` | `ginvault/frontend:0.8` (nginx) |
+| Immagine | `postgres:17-alpine` | `ginvault/edizioni:0.11` | `ginvault/gateway:0.6` | `ginvault/frontend:0.9` (nginx) |
 | Repliche | 1 | 1 | 1 (sessione e chiave in memoria) | 2 (solo file statici) |
 | Strategia | `Recreate` (mai due Postgres sullo stesso volume) | `RollingUpdate` | `RollingUpdate` | `RollingUpdate`, `maxSurge 1`, `maxUnavailable 0` |
 | startupProbe | `pg_isready`, fino a 60 s | `/health/liveness`, fino a 2 min | `/health/liveness`, fino a 2 min | nessuna |
@@ -504,9 +509,10 @@ La SAGA del pagamento ([`docs/eventi.md`](../docs/eventi.md)):
    `edizioni.eventi`);
 4. notifiche salva l'avviso e lo manda al browser di Giulia sul WebSocket.
 
-**La chiave di Stripe** sta nel Secret `pagamenti-stripe` (solo
-`STRIPE_SECRET_KEY`), creato da `crea-secret.ps1` dalla riga del `.env`; lo
-script dice se la chiave c'è ed è di test, senza stamparla. Le NetworkPolicy
+**Le chiavi di Stripe** (`STRIPE_SECRET_KEY` e la pubblicabile
+`STRIPE_PUBLISHABLE_KEY`) stanno nel Secret `pagamenti-stripe`, creato da
+`crea-secret.ps1` dalle righe del `.env`; lo script dice se ci sono e sono di
+test, senza stamparle. Le NetworkPolicy
 filtrano solo il traffico in entrata, quindi pagamenti raggiunge Internet.
 
 ```powershell
@@ -863,7 +869,7 @@ non c'è ancora: [Prerequisiti](#prerequisiti-una-volta-sola).
 **2. Immagini e Secret**, solo se mancano o se il codice è cambiato:
 
 ```powershell
-minikube image ls | Select-String ginvault    # frontend:0.8, gateway:0.6, edizioni:0.10, ricette:0.3, magazzino:0.4, produzione:0.7, pagamenti:0.2, notifiche:0.2
+minikube image ls | Select-String ginvault    # frontend:0.9, gateway:0.6, edizioni:0.11, ricette:0.3, magazzino:0.4, produzione:0.7, pagamenti:0.3, notifiche:0.2
 ```
 
 Per un'immagine che manca, il suo comando di
@@ -1372,8 +1378,8 @@ kubectl exec -n ginvault deploy/produzione-db -- psql -U produzione -d produzion
 # Magazzino: le riserve dei lotti. Una riserva annullata (compensazione) sparisce da
 # qui e lascia un WARN 'Riserva annullata' nel log di magazzino
 kubectl exec -n ginvault deploy/magazzino-db -- psql -U magazzino -d magazzino -c 'select lotto_id, piano_id, kg, riservata_da from lotto_riserva'
-# Pagamenti: il metodo di GinVault (CARTA_DI_PROVA; pm_card_visa nelle righe di prima
-# della versione 2) e il riferimento presso Stripe (pi_...)
+# Pagamenti: il metodo di GinVault (CARTA_INSERITA; CARTA_DI_PROVA e pm_card_visa nelle
+# righe di prima), la carta della ricevuta e il riferimento presso Stripe (pi_...)
 kubectl exec -n ginvault deploy/pagamenti-db -- psql -U pagamenti -d pagamenti -c 'select * from pagamento'
 # Notifiche: gli avvisi salvati
 kubectl exec -n ginvault deploy/notifiche-db -- psql -U notifiche -d notifiche -c 'select tipo, destinatario, titolo, creata_il, letta_il from notifica order by creata_il'
