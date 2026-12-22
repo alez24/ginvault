@@ -1003,6 +1003,7 @@ $b64 = kubectl get secret edizioni-db -n ginvault -o jsonpath='{.data.POSTGRES_U
 | Sintomo | Causa | Rimedio |
 |---|---|---|
 | `ErrImageNeverPull` | Immagine non nel nodo, o tag diverso | `minikube image build ...`; `minikube image ls` |
+| `docker build` di magazzino o produzione: `Could not resolve dependencies` … `it.ginvault:giacenze-api:jar:0.2.0 was not found in https://repo.maven.apache.org/maven2` | Docker riusa il passo `mvn install` di `giacenze-api` (`CACHED`), ma la cache di `/root/.m2` della build non ha più il jar: Maven lo cerca su Maven Central, dove non c'è | La build senza cache: `docker build --no-cache --build-context giacenze-api=giacenze-api -t ginvault/magazzino:0.4 magazzino` (e lo stesso per `produzione:0.5`), poi `minikube image load` |
 | `CreateContainerConfigError` | Manca un Secret o una ConfigMap | `.\k8s\crea-secret.ps1`; `kubectl describe pod` |
 | `CrashLoopBackOff` | L'applicazione termina all'avvio | `kubectl logs -n ginvault <pod> --previous` |
 | Pod `1/2 Running` a lungo | Readiness che fallisce (DB giù?) o sidecar non pronto (istiod?) | `kubectl describe pod`; `kubectl get pods -n istio-system` |
