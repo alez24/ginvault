@@ -1,0 +1,22 @@
+%% Deploy Kubernetes (Minikube) con Istio.
+%% Ricavato da: k8s/*.yaml (Deployment, Service, ConfigMap, PVC, StatefulSet, Job, Ingress, NetworkPolicy, ServiceAccount),
+%% k8s/istio/ (PeerAuthentication STRICT, Sidecar, DestinationRule, VirtualService, AuthorizationPolicy)
+flowchart TB
+    U(["Browser<br/>http://localhost"]) --> T["minikube tunnel"]
+    T --> I["Ingress nginx<br/>host localhost"]
+    subgraph ns["namespace ginvault · Istio mTLS STRICT · AuthorizationPolicy deny-by-default"]
+        I -->|"/"| FE["Deployment frontend ×2"]
+        I -->|"/api /auth /oauth2 /login /logout"| GW["Deployment gateway ×1"]
+        GW --> ED["edizioni ×1"]
+        GW --> RI["ricette ×2"]
+        GW --> PR["produzione ×2"]
+        GW --> MG["magazzino ×1"]
+        GW --> PA["pagamenti ×1"]
+        GW --> NO["notifiche ×2"]
+        ED -->|"DestinationRule: circuit breaker"| RI
+        PR -->|gRPC| MG
+        K[("StatefulSet kafka-0<br/>+ Job kafka-topic")]
+        DBs[("6 Deployment Postgres<br/>+ PVC")]
+    end
+    ED & PR & MG & PA & NO -.-> K
+    ED & RI & PR & MG & PA & NO --- DBs

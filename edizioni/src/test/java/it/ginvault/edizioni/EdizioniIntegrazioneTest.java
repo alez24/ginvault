@@ -32,6 +32,7 @@ import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.jayway.jsonpath.JsonPath;
 
+import it.ginvault.edizioni.dominio.RiferimentoFormulazione;
 import it.ginvault.edizioni.dominio.TiraturaRidotta;
 import it.ginvault.edizioni.sicurezza.GatewayDiProva;
 
@@ -377,6 +378,39 @@ class EdizioniIntegrazioneTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.detail").value(containsString("non ha confermato l'utilizzo")));
 
+        assertThat(edizioniCon(formulazione)).isZero();
+    }
+
+    @Test
+    void dopoUnEsitoIncertoRiprovareCompletaLEdizioneSenzaBruciareLaFormulazione() throws Exception {
+        // 1° tentativo: Ricette segna la formulazione USATA, ma risponde dopo il timeout di 2 s
+        ricetteRispondeAllaLettura(okJson(formulazioneJson("SCELTA", 2, null)));
+        UUID idDellEdizione = new RiferimentoFormulazione(formulazione, 2).idDellEdizione();
+        ricetteRispondeAllUtilizzo(okJson(formulazioneJson("USATA", 2, idDellEdizione)).withFixedDelay(4_000));
+        creaEdizione(2).andExpect(status().isServiceUnavailable());
+        assertThat(edizioniCon(formulazione)).isZero();
+
+        // 2° tentativo: Ricette dice USATA proprio da QUESTA edizione (stesso id, deterministico)
+        RICETTE.resetAll();
+        ricetteRispondeAllaLettura(okJson(formulazioneJson("USATA", 2, idDellEdizione)));
+        ricetteRispondeAllUtilizzo(okJson(formulazioneJson("USATA", 2, idDellEdizione)));
+        creaEdizione(2)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(idDellEdizione.toString()));
+
+        // L'utilizzo si ripete con lo stesso id: per Ricette è idempotente
+        RICETTE.verify(1, postRequestedFor(urlEqualTo("/formulazioni/" + formulazione + "/utilizzo"))
+                .withRequestBody(matchingJsonPath("$.edizioneId", equalTo(idDellEdizione.toString()))));
+        assertThat(edizioniCon(formulazione)).isEqualTo(1);
+    }
+
+    @Test
+    void unaFormulazioneUsataDaUnAltraEdizioneResta409() throws Exception {
+        ricetteRispondeAllaLettura(okJson(formulazioneJson("USATA", 2, UUID.randomUUID())));
+
+        creaEdizione(2).andExpect(status().isConflict());
+
+        RICETTE.verify(0, postRequestedFor(urlEqualTo("/formulazioni/" + formulazione + "/utilizzo")));
         assertThat(edizioniCon(formulazione)).isZero();
     }
 

@@ -1,0 +1,25 @@
+%% SAGA di Giulia (orchestration), etichette corte per la slide.
+%% Versione completa: ../07-sequence-giulia-saga.mmd
+%% (fonti: edizioni/.../applicazione/ServizioPrenotazioni.java, pagamenti/.../stripe/PagamentiStripe.java, docs/eventi.md)
+sequenceDiagram
+    autonumber
+    actor Giulia as Giulia
+    participant ED as Edizioni
+    participant K as Kafka
+    participant PA as Pagamenti
+    participant ST as Stripe
+    participant NO as Notifiche
+    Giulia->>ED: prenota 2 bottiglie
+    ED-->>Giulia: IN_ATTESA_PAGAMENTO · 15 min
+    Giulia->>ED: paga · CARTA_DI_PROVA
+    ED->>K: RichiestaPagamento v2 (outbox)
+    K->>PA: RichiestaPagamento
+    PA->>ST: PaymentIntent · Idempotency-Key
+    ST-->>PA: succeeded
+    PA->>K: PagamentoRiuscito v2 (outbox)
+    K->>ED: PagamentoRiuscito
+    ED->>ED: CONFERMATA · bottiglie 112 e 113
+    ED->>K: PrenotazioneConfermata
+    K->>NO: PrenotazioneConfermata
+    NO-->>Giulia: avviso WebSocket
+    Note over ED,PA: fallito o scaduto → ANNULLATA, bottiglie liberate · pagato tardi → rimborso

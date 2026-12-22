@@ -117,6 +117,28 @@ class EdizioneTest {
     }
 
     @Test
+    void lIdDellEdizioneDipendeSoloDaFormulazioneEVersione() {
+        Edizione prima = Edizione.nuova(scelta(2, "20"), 2, new BigDecimal("12"), ORIGINE, QUOTE_600, PRELAZIONE);
+        Edizione ripetuta = Edizione.nuova(scelta(2, "20"), 2, new BigDecimal("12"), ORIGINE, QUOTE_600, PRELAZIONE);
+
+        assertThat(ripetuta.id()).isEqualTo(prima.id())
+                .isEqualTo(new RiferimentoFormulazione(FORMULAZIONE, 2).idDellEdizione());
+        assertThat(new RiferimentoFormulazione(FORMULAZIONE, 3).idDellEdizione()).isNotEqualTo(prima.id());
+    }
+
+    @Test
+    void unaFormulazioneUsataDaQuestaStessaEdizioneSiRiprende() {
+        // Un tentativo precedente l'ha segnata in Ricette ma non si è concluso qui
+        UUID questa = new RiferimentoFormulazione(FORMULAZIONE, 2).idDellEdizione();
+        FormulazioneInCatalogo usataDaNoi = new FormulazioneInCatalogo(FORMULAZIONE, Stato.USATA, 2, "lavanda",
+                new BigDecimal("20"), questa);
+
+        Edizione edizione = Edizione.nuova(usataDaNoi, 2, new BigDecimal("12"), ORIGINE, QUOTE_600, PRELAZIONE);
+
+        assertThat(edizione.id()).isEqualTo(questa);
+    }
+
+    @Test
     void senzaIGrammiDellaBotanicaDiStagioneNonSiCalcolaLaTiratura() {
         assertThatThrownBy(() -> Edizione.nuova(scelta(2, null), 2, new BigDecimal("12"), ORIGINE, QUOTE_600, PRELAZIONE))
                 .isInstanceOf(FormulazioneNonUtilizzabile.class)

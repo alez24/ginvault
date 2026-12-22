@@ -1,0 +1,21 @@
+%% Sequence di Marco (composition REST), etichette corte per la slide.
+%% Versione completa: ../04-sequence-marco-rest.mmd
+%% (fonti: edizioni/.../ricette/CatalogoRicetteRest.java, edizioni/.../applicazione/ServizioEdizioni.java, k8s/istio/circuit-breaker-ricette.yaml)
+sequenceDiagram
+    autonumber
+    actor Marco as Marco
+    participant GW as Gateway
+    participant ED as Edizioni
+    participant CB as Envoy (Istio)
+    participant RI as Ricette
+    Marco->>GW: POST edizione (cookie + XSRF)
+    GW->>ED: POST /edizioni (JWT 5 min)
+    ED->>CB: GET formulazione (stesso JWT, 2 s)
+    CB->>RI: GET /formulazioni/{id}
+    RI-->>ED: SCELTA · v2 · 20 g di lavanda
+    ED->>ED: ACL · Edizione.nuova() → 600
+    ED->>RI: POST utilizzo (id deterministico)
+    RI-->>ED: USATA
+    ED->>ED: edizione + outbox, una transazione
+    ED-->>Marco: 201
+    Note over ED,RI: Ricette giù: 503, nessuna edizione · esito incerto: riprovare è innocuo

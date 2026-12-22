@@ -1,0 +1,16 @@
+%% Collaboration diagram, flusso asincrono (choreography): il raccolto scarso.
+%% Ricavato da: magazzino/.../applicazione/ServizioApprovvigionamento.java, produzione/.../infrastruttura/eventi/ElaborazioneEventi.java,
+%% edizioni/.../infrastruttura/eventi/ElaborazioneEventi.java, notifiche/src/eventi/elaborazione-eventi.service.ts, docs/eventi.md
+flowchart TB
+    Elena(["Elena<br/>RESP_ACQUISTI"])
+    Giulia(["Giulia<br/>SOCIO"])
+    MAG["Magazzino"]
+    PRO["Produzione"]
+    EDI["Edizioni"]
+    NOT["Notifiche"]
+    Elena -- "1: registra consegna 10,8 kg su 12" --> MAG
+    MAG -- "2: ConsegnaRegistrata<br/>magazzino.eventi · chiave lavanda" --> PRO
+    PRO -- "3: ResaRicalcolata<br/>produzione.eventi · chiave edizione" --> EDI
+    EDI -- "4: 600 → 540, −60 ONLINE" --> EDI
+    EDI -- "5: TiraturaRidotta<br/>edizioni.eventi" --> NOT
+    NOT -- "6: avviso WebSocket" --> Giulia

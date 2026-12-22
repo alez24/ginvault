@@ -1,0 +1,26 @@
+%% Deploy Docker Compose: servizi, reti, volumi, porte.
+%% Ricavato da: docker-compose.yml (services, networks, volumes), docker-compose.override.yml
+flowchart TB
+    Host(["Portatile<br/>:80 front-end · :8080 gateway"])
+    subgraph frontend-net
+        FE["frontend (nginx)"]
+        GW["gateway"]
+    end
+    subgraph backend
+        GW2["gateway"]
+        S["edizioni · ricette · produzione<br/>magazzino · pagamenti · notifiche"]
+    end
+    subgraph kafka-net
+        K["kafka + kafka-topic"]
+        SK["edizioni · produzione · magazzino<br/>pagamenti · notifiche"]
+    end
+    subgraph db["6 reti &lt;servizio&gt;-db-net"]
+        DB["un PostgreSQL 17 per servizio<br/>volume &lt;servizio&gt;-db-data"]
+    end
+    Host --> FE
+    Host --> GW
+    FE --> GW
+    GW2 --> S
+    SK --- K
+    S --- DB
+    K --- V[("kafka-data")]

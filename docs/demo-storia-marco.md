@@ -136,7 +136,7 @@ Atteso:
   nell'edizione;
 - in Ricette la formulazione ora è `USATA`, con `edizioneId` uguale a `e.id`.
 
-Cosa è successo dietro (vedi il README principale, "Edizioni chiama Ricette"):
+Cosa è successo dietro (vedi la [guida tecnica](guida-tecnica.md#edizioni-chiama-ricette-validazione-rest)):
 Edizioni ha fatto `GET /formulazioni/{id}` a Ricette con il JWT di Marco, ha
 controllato le regole di dominio, poi `POST /formulazioni/{id}/utilizzo`, e solo
 alla fine ha salvato.

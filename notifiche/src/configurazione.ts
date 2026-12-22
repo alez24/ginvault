@@ -51,7 +51,8 @@ export function leggiConfigurazione(env: NodeJS.ProcessEnv = process.env): Confi
       porta: intero(env, 'DB_PORT', 5446),
       nome: env.DB_NAME ?? 'notifiche',
       utente: env.DB_USER ?? 'notifiche',
-      password: env.DB_PASSWORD ?? 'notifiche',
+      // Nessuna password di default: arriva da DB_PASSWORD (.env con Compose, Secret su Kubernetes)
+      password: env.DB_PASSWORD ?? '',
       maxConnessioni: intero(env, 'DB_MAX_CONNESSIONI', 10),
     },
     kafka: {

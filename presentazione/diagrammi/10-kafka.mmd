@@ -1,0 +1,20 @@
+%% Messaggistica Kafka: topic, chiavi di partizionamento, consumer group, dead letter.
+%% Ricavato da: docs/eventi.md, docker-compose.yml (servizio kafka-topic), k8s/kafka.yaml,
+%% */infrastruttura/eventi/ConfigurazioneKafka.java, notifiche/src/eventi/topic.ts
+flowchart LR
+    ED["Edizioni"] --> T1[["edizioni.eventi<br/>chiave: id edizione"]]
+    ED --> T4[["pagamenti.comandi<br/>chiave: id prenotazione"]]
+    MG["Magazzino"] --> T2[["magazzino.eventi<br/>chiave: botanica"]]
+    PR["Produzione"] --> T3[["produzione.eventi<br/>chiave: id edizione"]]
+    PA["Pagamenti"] --> T5[["pagamenti.esiti<br/>chiave: id prenotazione"]]
+    T1 --> G1("group produzione<br/>2 repliche")
+    T1 --> G3("group notifiche<br/>2 repliche")
+    T2 --> G1
+    T3 --> G2("group edizioni")
+    T4 --> G4("group pagamenti")
+    T5 --> G2
+    T5 --> G3
+    G1 -.->|errore dopo i retry| D[["*.dlt"]]
+    G2 -.-> D
+    G3 -.-> D
+    G4 -.-> D

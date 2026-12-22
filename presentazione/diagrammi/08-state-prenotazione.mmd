@@ -1,0 +1,11 @@
+%% State machine della Prenotazione.
+%% Ricavato da: edizioni/.../dominio/StatoPrenotazione.java, Prenotazione.java, Edizione.java, CausaAnnullamento.java
+stateDiagram-v2
+    [*] --> IN_ATTESA_PAGAMENTO : prenota()
+    IN_ATTESA_PAGAMENTO --> IN_ATTESA_PAGAMENTO : richiediPagamento() / RichiestaPagamento
+    IN_ATTESA_PAGAMENTO --> CONFERMATA : PagamentoRiuscito / numeri di bottiglia
+    IN_ATTESA_PAGAMENTO --> ANNULLATA : PagamentoFallito [PAGAMENTO_RIFIUTATO]
+    IN_ATTESA_PAGAMENTO --> ANNULLATA : scadenza [SCADUTA]
+    ANNULLATA --> ANNULLATA : PagamentoRiuscito in ritardo / RichiestaRimborso
+    CONFERMATA --> [*]
+    ANNULLATA --> [*]

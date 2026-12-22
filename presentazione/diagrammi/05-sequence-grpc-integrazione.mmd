@@ -1,0 +1,23 @@
+%% Sequence diagram, flusso sincrono gRPC: Marco integra un lotto nel piano (partnership Produzione-Magazzino).
+%% Ricavato da: produzione/.../applicazione/ServizioIntegrazioni.java, produzione/.../infrastruttura/magazzino/ClientGiacenze.java,
+%% magazzino/.../infrastruttura/grpc/ServizioGiacenze.java, giacenze-api/src/main/proto/giacenze.proto
+sequenceDiagram
+    autonumber
+    actor Marco as Marco (DISTILLATORE)
+    participant PR as Produzione
+    participant MG as Magazzino (gRPC :9084)
+    Marco->>PR: POST /piani/{id}/integrazioni {lottoId, kg}
+    PR->>MG: Giacenze.Disponibilita (JWT nei metadata, deadline 2 s)
+    MG-->>PR: lotto, origine, kg liberi
+    PR->>PR: regola del piano: stessa origine? kg mancanti?
+    alt origine diversa
+        PR-->>Marco: 409 ORIGINE_DIVERSA (nessuna riserva)
+    else ok
+        PR->>MG: Giacenze.RiservaLotto (idempotente)
+        MG-->>PR: riservati
+        PR->>PR: piano integra il lotto + outbox ResaRicalcolata (un commit)
+        alt il salvataggio fallisce
+            PR->>MG: Giacenze.AnnullaRiserva (compensazione)
+        end
+        PR-->>Marco: 200 resa aggiornata
+    end

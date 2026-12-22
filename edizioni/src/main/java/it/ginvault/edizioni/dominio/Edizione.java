@@ -196,7 +196,8 @@ public class Edizione {
     private Edizione(RiferimentoFormulazione formulazione, String botanicaDiStagione, BigDecimal grammiPerBottiglia,
                      BigDecimal botanicaDisponibileKg, String origineBotanica, Tiratura tiratura,
                      Map<Canale, Integer> bottiglie, Duration durataPrelazione) {
-        this.id = UUID.randomUUID();
+        // Deterministico: ripetere la creazione dopo un esito incerto è innocuo
+        this.id = formulazione.idDellEdizione();
         this.formulazione = formulazione;
         this.botanicaDiStagione = botanicaDiStagione;
         this.grammiPerBottiglia = grammiPerBottiglia;

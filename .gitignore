@@ -17,3 +17,6 @@ dist-test/
 # --- File di sistema ---
 .DS_Store
 Thumbs.db
+
+# --- PNG dei diagrammi, si rigenerano con presentazione/diagrammi/rendi.sh ---
+presentazione/diagrammi/png/

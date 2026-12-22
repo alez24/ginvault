@@ -1,0 +1,88 @@
+%% Class diagram dell'aggregato Edizione (Tactical DDD del bounded context Edizioni).
+%% Ricavato da: edizioni/src/main/java/it/ginvault/edizioni/dominio/ Edizione.java, Prenotazione.java,
+%% RiferimentoFormulazione.java, Tiratura.java, Quota.java, Canale.java, StatoEdizione.java, StatoPrenotazione.java,
+%% CatalogoRicette.java, Club.java, FormulazioneInCatalogo.java
+classDiagram
+    direction LR
+    class Edizione {
+        <<Aggregate Root>>
+        UUID id «deterministico»
+        String botanicaDiStagione
+        BigDecimal grammiPerBottiglia
+        BigDecimal botanicaDisponibileKg
+        String origineBotanica
+        Instant prelazioneFinoAl
+        int bottiglieNumerate
+        Long revisione «@Version»
+        +nuova(FormulazioneInCatalogo, versione, kg, origine, quote, prelazione)$ Edizione
+        +ricalcola(kg)
+        +applicaResa(ResaDiProduzione) EsitoRicalcolo
+        +stato(adesso) StatoEdizione
+        +apriVendita(adesso)
+        +prenota(Acquirente, bottiglie, sueAltre) Prenotazione
+        +pagamentoRiuscito(Prenotazione, pagamentoId, riferimento) EsitoPrenotazione
+        +pagamentoFallito(Prenotazione, spiegazione) EsitoPrenotazione
+        +scadenza(Prenotazione, adesso) boolean
+    }
+    class RiferimentoFormulazione {
+        <<Value Object>>
+        UUID id
+        int versione
+        +idDellEdizione() UUID
+    }
+    class Tiratura {
+        <<Value Object>>
+        int bottiglie
+        +da(kg, grammi)$ Tiratura
+    }
+    class Quota {
+        <<Value Object>>
+        int bottiglie
+        int prenotate
+        +libere() int
+    }
+    class Prenotazione {
+        <<Aggregate Root>>
+        UUID id
+        UUID edizioneId
+        String acquirente
+        Canale canale
+        int bottiglie
+        Instant scadeIl
+        String metodoPagamento
+        String riferimentoPagamento
+        List~Integer~ numeriDiBottiglia
+        +richiediPagamento(metodo, descrizione, adesso)
+        +rimborsata(riferimento, adesso)
+        +scaduta(adesso) boolean
+    }
+    class Canale {
+        <<enumeration>>
+        SOCI
+        BAR
+        ONLINE
+    }
+    class StatoPrenotazione {
+        <<enumeration>>
+        IN_ATTESA_PAGAMENTO
+        CONFERMATA
+        ANNULLATA
+    }
+    class CatalogoRicette {
+        <<interface · ACL>>
+        +trova(id) Optional~FormulazioneInCatalogo~
+        +segnaUsata(RiferimentoFormulazione, edizioneId)
+    }
+    class Club {
+        <<interface · mock>>
+        +durataPrelazione() Duration
+        +bottigliePerSocio() int
+    }
+    Edizione *-- RiferimentoFormulazione
+    Edizione *-- Tiratura
+    Edizione *-- "3" Quota : per Canale
+    Prenotazione --> Edizione : edizioneId
+    Prenotazione --> StatoPrenotazione
+    Prenotazione --> Canale
+    Edizione ..> CatalogoRicette
+    Edizione ..> Club

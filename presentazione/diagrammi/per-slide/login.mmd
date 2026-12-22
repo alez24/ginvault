@@ -1,0 +1,23 @@
+%% Login OAuth2 e JWT interno (pattern BFF), etichette corte per la slide.
+%% Versione completa: ../13-sequence-login-oauth2.mmd
+%% (fonti: gateway/.../sicurezza/SecurityConfig.java, AssegnazioneRuoli.java, gateway/.../jwt/InoltroJwtFilter.java, EmettitoreJwt.java, JwksController.java)
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant GW as Gateway
+    participant P as Google / GitHub
+    participant S as Servizio
+    B->>GW: /oauth2/authorization/github
+    GW-->>B: 302 al provider
+    B->>P: login e consenso
+    P-->>B: 302 con il code
+    B->>GW: code
+    GW->>P: code → token
+    GW->>GW: ruoli da RUOLI_* (o CLIENTE)
+    GW-->>B: cookie SESSION + XSRF-TOKEN
+    B->>GW: GET /api/... (cookie)
+    GW->>GW: firma JWT RS256, 5 min
+    GW->>S: Bearer JWT
+    S->>GW: JWKS (la prima volta)
+    S->>S: firma, scadenza · @PreAuthorize
+    S-->>B: 200 / 403

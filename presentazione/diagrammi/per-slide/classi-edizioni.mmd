@@ -1,0 +1,66 @@
+%% Class diagram di Edizioni, versione corta per la slide.
+%% Versione completa: ../03-class-edizione.mmd
+%% (fonti: edizioni/src/main/java/it/ginvault/edizioni/dominio/*.java)
+classDiagram
+    direction LR
+    class Prenotazione {
+        <<Aggregate Root>>
+        UUID id
+        UUID edizioneId
+        Canale canale
+        int bottiglie
+        Instant scadeIl
+        List~Integer~ numeriDiBottiglia
+        StatoPrenotazione stato
+        +richiediPagamento()
+        +rimborsata()
+        +scaduta(adesso)
+    }
+    class Edizione {
+        <<Aggregate Root>>
+        UUID id «deterministico»
+        String botanicaDiStagione
+        BigDecimal grammiPerBottiglia
+        BigDecimal botanicaDisponibileKg
+        Instant prelazioneFinoAl
+        Long revisione «@Version»
+        +nuova()$ Edizione
+        +applicaResa(resa)
+        +prenota(acquirente, bottiglie)
+        +pagamentoRiuscito(prenotazione)
+        +pagamentoFallito(prenotazione)
+        +stato(adesso)
+    }
+    class RiferimentoFormulazione {
+        <<Value Object>>
+        UUID id
+        int versione
+        +idDellEdizione() UUID
+    }
+    class Tiratura {
+        <<Value Object>>
+        int bottiglie
+        +da(kg, grammi)$
+    }
+    class Quota {
+        <<Value Object>>
+        int bottiglie
+        int prenotate
+        +libere() int
+    }
+    class CatalogoRicette {
+        <<interface · ACL>>
+        +trova(id)
+        +segnaUsata(rif, edizione)
+    }
+    class Club {
+        <<interface · mock>>
+        +durataPrelazione()
+        +bottigliePerSocio()
+    }
+    Prenotazione --> Edizione : edizioneId
+    Edizione *-- RiferimentoFormulazione
+    Edizione *-- Tiratura
+    Edizione *-- "3" Quota : SOCI · BAR · ONLINE
+    Edizione ..> CatalogoRicette
+    Edizione ..> Club

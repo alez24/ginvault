@@ -1,0 +1,26 @@
+%% Sequence diagram della SAGA orchestrata (prenotazione e pagamento).
+%% Ricavato da: edizioni/.../applicazione/ServizioPrenotazioni.java, edizioni/.../dominio/Edizione.java (pagamentoRiuscito,
+%% pagamentoFallito, scadenza), pagamenti/.../infrastruttura/eventi/ElaborazioneComandi.java, PagamentiStripe.java, docs/eventi.md
+sequenceDiagram
+    autonumber
+    actor Giulia as Giulia (SOCIO)
+    participant ED as Edizioni (orchestratore)
+    participant K as Kafka
+    participant PA as Pagamenti
+    participant ST as Stripe
+    participant NO as Notifiche
+    Giulia->>ED: POST /edizioni/{id}/prenotazioni (2 bottiglie)
+    ED-->>Giulia: 201 IN_ATTESA_PAGAMENTO (15 minuti)
+    Giulia->>ED: POST /prenotazioni/{id}/pagamento {CARTA_DI_PROVA}
+    ED->>K: RichiestaPagamento v2 (outbox, chiave prenotazione)
+    ED-->>Giulia: 202
+    K->>PA: RichiestaPagamento
+    PA->>ST: PaymentIntent (pm_card_visa, Idempotency-Key)
+    ST-->>PA: succeeded
+    PA->>K: PagamentoRiuscito v2 (outbox)
+    K->>ED: PagamentoRiuscito
+    ED->>ED: CONFERMATA, bottiglie 112 e 113
+    ED->>K: PrenotazioneConfermata
+    K->>NO: PrenotazioneConfermata
+    NO-->>Giulia: avviso (WebSocket)
+    Note over ED,PA: PagamentoFallito o 15 minuti scaduti → ANNULLATA,<br/>bottiglie liberate (compensazione).<br/>Pagamento arrivato dopo l'annullamento → RichiestaRimborso.
