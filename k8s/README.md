@@ -190,7 +190,9 @@ ripetuto per ogni database):
 
 ```bash
 kubectl apply -f k8s/namespace.yaml
-kubectl create secret generic gateway-segreti -n ginvault --from-env-file=.env \
+# al gateway solo le sue righe: non la chiave di Stripe né le password di Compose
+kubectl create secret generic gateway-segreti -n ginvault \
+    --from-env-file=<(grep -vE '^\s*(STRIPE_SECRET_KEY|[A-Z]+_DB_PASSWORD)\s*=' .env) \
     --dry-run=client -o yaml | kubectl apply --server-side --field-manager crea-secret -f -
 kubectl get secret edizioni-db -n ginvault >/dev/null 2>&1 || \
   kubectl create secret generic edizioni-db -n ginvault \
@@ -232,7 +234,8 @@ kubectl get all,configmap,secret,pvc,ingress -n ginvault
 ```
 
 Nella dashboard (`minikube dashboard`) scegliere prima il namespace `ginvault`
-dal menu in alto.
+dal menu in alto. Altri comandi per mostrare ogni pezzo, divisi per argomento,
+sono in fondo: [Comandi di verifica](#comandi-di-verifica).
 
 ### Namespace, Secret, ConfigMap, PVC
 
@@ -471,11 +474,13 @@ produzione e lascia la 8084 aperta (gateway e probe).
 
 ```powershell
 kubectl logs -n ginvault deploy/magazzino | Select-String 'gRPC Giacenze'
-# Da un pod qualsiasi: 9084 BLOCCATO, 8084 APERTO
-kubectl run prova-rete -n ginvault --rm -it --restart=Never --image=busybox:1.36 -- sh -c 'for s in magazzino:9084 magazzino:8084; do nc -z -w 3 ${s%:*} ${s#*:} && echo $s APERTO || echo $s BLOCCATO; done'
-# Da produzione: 9084 APERTO
-kubectl exec -n ginvault deploy/produzione -- sh -c 'nc -z -w 3 magazzino 9084 && echo magazzino:9084 APERTO || echo magazzino:9084 BLOCCATO'
+# Da un pod qualsiasi (senza sidecar, se no nc direbbe sempre APERTO): 9084 BLOCCATO, 8084 APERTO
+kubectl run prova-rete -n ginvault --rm -it --restart=Never --image=busybox:1.36 --labels=sidecar.istio.io/inject=false -- sh -c 'for s in magazzino:9084 magazzino:8084; do nc -z -w 3 ${s%:*} ${s#*:} && echo $s APERTO || echo $s BLOCCATO; done'
+# Da produzione, dal container istio-proxy (il suo traffico non passa da Envoy): 9084 APERTO
+kubectl exec -n ginvault deploy/produzione -c istio-proxy -- sh -c 'nc -z -w 3 magazzino 9084 2>/dev/null && echo magazzino:9084 APERTO || echo magazzino:9084 BLOCCATO'
 ```
+
+Da edizioni e dal gateway la 9084 è bloccata: vedi [Comandi di verifica](#networkpolicy-dai-pod).
 
 La chiamata a mano con `grpcurl` è in [`docs/grpc.md`](../docs/grpc.md#provarlo).
 
@@ -991,27 +996,68 @@ In PowerShell 5.1 `curl` è un alias di `Invoke-WebRequest`: usare `curl.exe`.
   External Secrets.
 - **Niente HTTPS**: Google accetta redirect `http://` solo verso `localhost`.
   Con un dominio vero: TLS sull'Ingress (es. cert-manager).
+- **NetworkPolicy sui database e sui punti d'ingresso** (front-end, gateway,
+  Kafka, la porta gRPC di magazzino), come le reti private di Compose. A
+  livello di rete i servizi tra loro non sono isolati: lo fanno le
+  AuthorizationPolicy, per identità. Le NetworkPolicy si fidano delle label:
+  chi crea un pod con la label giusta passa.
 - **Database e Kafka fuori dal mesh**: niente mTLS né AuthorizationPolicy; li
-  proteggono NetworkPolicy e password. Kafka è anche senza TLS né SASL.
-- **AuthorizationPolicy per porta, non per percorso** (tranne la JWKS): i ruoli
-  dell'utente li controlla il JWT.
+  proteggono NetworkPolicy e password.
+- **Kafka in chiaro**, senza TLS né autenticazione (SASL): lo protegge solo la
+  NetworkPolicy `kafka-solo-da-chi-usa-kafka`, e fuori dal mesh nemmeno l'mTLS
+  di Istio lo copre. In un cluster vero si aggiungono TLS e SASL.
+- **AuthorizationPolicy per porta, non per percorso** (tranne la JWKS): il
+  gateway può chiamare tutti i percorsi di un servizio, edizioni tutti quelli
+  di ricette; i ruoli dell'utente li controlla il JWT. Le regole sono per
+  servizio: un pod di edizioni compromesso può fare quello che fa edizioni.
 - **La 8080 di frontend e gateway accetta il chiaro**, perché l'Ingress è nginx
-  senza sidecar.
-- **Circuit breaker solo verso Ricette**, e ogni sidecar conta i suoi errori.
-  Il gateway verso Ricette ha i default di Istio. I limiti del
-  `connectionPool` sono bassi apposta, per la demo.
-- **I guasti della demo sono EnvoyFilter**: API di basso livello, solo per demo.
+  senza sidecar. Sul gateway può arrivarci in chiaro anche un pod con la label
+  dei microservizi, trattato come un browser. Con l'ingress gateway di Istio, o
+  con il sidecar nel controller, anche quel tratto sarebbe mTLS.
+- **Circuit breaker solo verso Ricette, e deciso da ogni sidecar per sé**: la
+  DestinationRule vale anche per il gateway, ma ogni Envoy conta i suoi errori,
+  e un pod escluso da edizioni può ricevere ancora le chiamate del gateway. Le
+  altre chiamate tra servizi (produzione → magazzino in gRPC, pagamenti →
+  Stripe) restano con i default di Istio.
+- **Il gateway verso Ricette ha i default di Istio** (route `altri`): nessun
+  timeout e fino a 2 retry su connessione fallita e 503, anche per le POST dal
+  browser.
+- **Limiti del `connectionPool` bassi** (10 connessioni, 5 richieste in coda):
+  bastano per il traffico di GinVault e rendono visibile la paratia nella
+  demo, ma 25 richieste nello stesso istante ne fanno già traboccare qualcuna
+  (503 subito). In un sistema vero si dimensionano sul traffico misurato.
+- **I guasti della demo sono EnvoyFilter**, cioè configurazione di Envoy così
+  com'è: un'API di basso livello, che può cambiare tra le versioni di Istio.
+  Vanno bene per una demo, non per la configurazione di tutti i giorni.
 - **Istio minimal**: niente ingress gateway, Kiali, Prometheus, Grafana, Jaeger
-  (costerebbero 0,5-1 GiB su 8). Sidecar con limite di 256Mi.
+  (costerebbero 0,5-1 GiB su 8). Lo stato si legge con `istioctl` e le
+  statistiche di Envoy.
+- **Sidecar con un limite di memoria basso**: 256Mi e un solo thread di lavoro
+  (`concurrency: 1`), contro 1 GiB di default. Il nodo dichiara la memoria
+  della VM di Docker Desktop (circa 15,5 GiB), non gli 8 GiB del container
+  minikube, quindi lo scheduler non ci protegge: i limiti bassi sì
+  ([`istio/installazione.yaml`](istio/installazione.yaml)).
 - **Solo requests di CPU, nessun limite** (tranne i sidecar): oltre la
   richiesta un container rallenta invece di fallire.
-- **Stessa immagine del front-end per Compose e Kubernetes**: le API sono
-  relative (`/api/...`). nginx risolve il nome `gateway` all'avvio, quindi il
-  Service `gateway` deve esistere.
+- **Stessa immagine del front-end per Compose e Kubernetes**: nginx contiene
+  anche il proxy verso `gateway:8080`, che serve a Compose; qui quel proxy non
+  riceve traffico, perché l'Ingress manda le API direttamente al gateway. nginx
+  però risolve il nome `gateway` all'avvio, quindi il Service `gateway` deve
+  esistere.
+- **Il front-end non ha configurazione per ambiente**: le API sono relative
+  (`/api/...`) e la stessa build va bene ovunque, purché pagine e API stiano
+  sulla stessa origine.
 - **Un nodo solo**: le repliche sopravvivono a un pod che cade, non a un nodo.
-  Kafka con un broker (replication factor 1): se si ferma, gli eventi aspettano
-  nell'outbox. In un cluster vero: 3 broker, replication factor 3,
-  `min.insync.replicas=2`.
+  Kafka con un broker (replication factor 1) e un quorum KRaft di un solo
+  controller: se si ferma, gli eventi aspettano nell'outbox. In un cluster
+  vero: 3 broker, replication factor 3, `min.insync.replicas=2`.
+- **Consumer scalati solo dove è sicuro**: Produzione e Notifiche a due
+  repliche, Edizioni (SAGA, scadenze delle prenotazioni) e Pagamenti a una. Al
+  massimo 3 consumer per topic, quante sono le partizioni. In Produzione il
+  ribilanciamento ferma per un attimo tutti i consumer del gruppo
+  (l'assegnazione di default, `RangeAssignor`); con
+  `CooperativeStickyAssignor` si sposterebbero solo le partizioni che cambiano
+  pod.
 
 ## Da Docker Compose a Kubernetes
 
@@ -1031,3 +1077,174 @@ In PowerShell 5.1 `curl` è un alias di `Invoke-WebRequest`: usare `curl.exe`.
 | nginx del front-end smista `/api`, `/login`... | regole per path dell'Ingress |
 | reti private `<servizio>-db-net`, `frontend-net`, `kafka-net` | NetworkPolicy |
 | `docker compose up --build` | `minikube image build` + `kubectl apply -k k8s/` |
+
+## Comandi di verifica
+
+Per mostrare all'orale che cosa fa ogni pezzo, oltre ai comandi delle sezioni
+sopra. PowerShell 5.1, nella cartella del progetto, con il cluster acceso
+(19 pod `Running`) e `istioctl` come in [Prerequisiti](#prerequisiti-una-volta-sola).
+Leggono e basta, tranne il topic di prova di Kafka, che si cancella alla fine.
+
+Due regole valgono per tutte le prove di rete:
+- un pod con il sidecar fa passare le sue connessioni da Envoy, che le accetta
+  sempre: `nc -z` direbbe APERTO anche verso un pod bloccato. Per questo si
+  prova dal container `istio-proxy` (il suo traffico, utente 1337, non passa da
+  Envoy) o da un pod con `--labels=sidecar.istio.io/inject=false`;
+- gli strumenti di Kafka girano dentro `kafka-0`, che ha un limite di 1 GiB con
+  il broker a 512 MiB: partono con `KAFKA_HEAP_OPTS=-Xmx128m`.
+
+### Oggetti e risorse
+
+```powershell
+kubectl get svc,endpointslice -n ginvault
+# Il Service magazzino: due porte con nome, http 8084 e grpc 9084
+kubectl get svc magazzino -n ginvault -o custom-columns='PORTE:.spec.ports[*].name,NUMERI:.spec.ports[*].port'
+kubectl get endpointslices -n ginvault -l kubernetes.io/service-name=magazzino
+kubectl get ingress -n ginvault                        # host localhost
+kubectl get ingressclass                               # nginx
+# Un Service dal portatile, senza Ingress (in un'altra finestra; il port-forward passa dal kubelet)
+kubectl port-forward -n ginvault svc/edizioni 18081:8081
+curl.exe http://localhost:18081/health/readiness
+kubectl port-forward -n ginvault svc/frontend 18080:80   # il front-end senza Ingress
+kubectl logs -n ginvault deploy/gateway -f             # Ctrl+C per uscire
+kubectl top pod -n ginvault                            # CPU e memoria (addon metrics-server)
+kubectl top pods -n ginvault --containers | Select-String istio-proxy   # i sidecar, con il limite di 256Mi
+kubectl describe secret pagamenti-stripe -n ginvault   # la chiave e quanti byte, non il valore
+```
+
+### Istio
+
+```powershell
+istioctl version                                  # client, control plane e data plane 1.31.4
+# L'iniezione: istio-init (regole iptables) e istio-proxy (sidecar nativo)
+kubectl get pod -n ginvault -l app.kubernetes.io/name=edizioni -o jsonpath='{.items[0].spec.initContainers[*].name}'          # istio-init istio-proxy
+# Le probe riscritte: passano dall'agente del sidecar
+kubectl get pod -n ginvault -l app.kubernetes.io/name=gateway -o jsonpath='{.items[0].spec.containers[0].readinessProbe.httpGet}'  # porta 15020
+kubectl logs -n ginvault deploy/edizioni -c istio-proxy --tail=20
+istioctl proxy-config cluster deploy/edizioni -n ginvault     # i Service che il sidecar di edizioni conosce
+# Le richieste di edizioni a ricette, contate dal sidecar (metriche di Istio)
+kubectl exec -n ginvault deploy/edizioni -c istio-proxy -- pilot-agent request GET stats/prometheus | Select-String 'istio_requests_total.*destination_service_name="ricette"'
+```
+
+Il circuit breaker su Ricette:
+
+```powershell
+kubectl get destinationrule,virtualservice -n ginvault          # ricette e ricette
+kubectl get pods -n ginvault -l app.kubernetes.io/name=ricette  # due pod 2/2
+# Che cosa è arrivato al sidecar di edizioni
+istioctl proxy-config cluster deploy/edizioni -n ginvault --fqdn ricette.ginvault.svc.cluster.local -o json   # circuitBreakers (10 connessioni, 5 in coda), outlierDetection, "connectTimeout": "0.500s"
+istioctl proxy-config route deploy/edizioni -n ginvault --name 8082 -o json   # route "da-edizioni": "timeout": "1.800s", retryPolicy
+istioctl proxy-config route deploy/gateway -n ginvault --name 8082 -o json    # il gateway ha solo la route "altri"
+# Venti chiamate da edizioni, poi le statistiche del suo sidecar e come si sono divise tra i pod
+kubectl exec -n ginvault deploy/edizioni -c edizioni -- sh -c 'for i in $(seq 1 20); do wget -q -O /dev/null http://ricette:8082/health; done'
+kubectl exec -n ginvault deploy/edizioni -c istio-proxy -- pilot-agent request GET stats 2>$null | Select-String 'ricette.*\.(outlier_detection\.ejections_active|upstream_rq_total|upstream_rq_retry|upstream_rq_per_try_timeout|upstream_rq_pending_overflow|upstream_cx_none_healthy|membership_healthy):'
+kubectl get pod -n ginvault -l app.kubernetes.io/name=ricette -o name | ForEach-Object { $_; kubectl exec -n ginvault $_ -c istio-proxy -- pilot-agent request GET stats/prometheus 2>$null | Select-String 'istio_requests_total\{reporter="destination".*source_workload="edizioni"' | ForEach-Object { if ($_.Line -match 'response_code="(\d+)".*connection_security_policy="([^"]*)"\} (\d+)') { "  $($Matches[1]) $($Matches[2]): $($Matches[3])" } } }
+```
+
+Le statistiche sono contatori dall'avvio del sidecar: si guarda come cambiano.
+`ejections_active` dice quanti pod sono esclusi adesso, `upstream_rq_pending_overflow`
+quante richieste ha rifiutato la paratia.
+
+### NetworkPolicy, dai pod
+
+```powershell
+kubectl describe networkpolicy gateway-da-ingress-e-servizi -n ginvault       # l'Ingress Controller e i pod "microservizio"
+kubectl describe networkpolicy magazzino-grpc-solo-da-produzione -n ginvault  # 9084 solo da produzione, 8084 da tutti
+# Ogni servizio: Kafka e il proprio database sì, quello di un altro no (produzione anche magazzino:9084)
+kubectl exec -n ginvault deploy/produzione -c istio-proxy -- sh -c 'for s in kafka:9092 produzione-db:5432 magazzino-db:5432 magazzino:9084; do nc -z -w 3 ${s%:*} ${s#*:} 2>/dev/null && echo $s APERTO || echo $s BLOCCATO; done'
+# Pagamenti e notifiche: anche la JWKS del gateway
+kubectl exec -n ginvault deploy/pagamenti -c istio-proxy -- sh -c 'for s in kafka:9092 pagamenti-db:5432 notifiche-db:5432 edizioni-db:5432; do nc -z -w 3 ${s%:*} ${s#*:} 2>/dev/null && echo $s APERTO || echo $s BLOCCATO; done; curl -sf -o /dev/null -m 3 http://gateway:8080/.well-known/jwks.json && echo JWKS APERTO || echo JWKS BLOCCATO'
+kubectl exec -n ginvault deploy/notifiche -c istio-proxy -- sh -c 'for s in kafka:9092 notifiche-db:5432 pagamenti-db:5432 edizioni-db:5432; do nc -z -w 3 ${s%:*} ${s#*:} 2>/dev/null && echo $s APERTO || echo $s BLOCCATO; done; curl -sf -o /dev/null -m 3 http://gateway:8080/.well-known/jwks.json && echo JWKS APERTO || echo JWKS BLOCCATO'
+# La porta gRPC di magazzino: da edizioni e dal gateway BLOCCATA
+kubectl exec -n ginvault deploy/edizioni -c istio-proxy -- sh -c 'nc -z -w 3 magazzino 9084 2>/dev/null && echo APERTO || echo BLOCCATO'
+kubectl exec -n ginvault deploy/gateway -c istio-proxy -- sh -c 'nc -z -w 3 magazzino 9084 2>/dev/null && echo APERTO || echo BLOCCATO'
+# Il falso positivo, per vederlo: dal container dell'applicazione la connessione la accetta
+# Envoy, e nc dice APERTO anche verso Kafka, che per ricette è bloccato
+kubectl exec -n ginvault deploy/ricette -c ricette -- sh -c 'nc -z -w 3 kafka 9092 && echo APERTO || echo BLOCCATO'
+# Le NetworkPolicy filtrano solo l'entrata: pagamenti raggiunge Stripe (APERTO)
+kubectl exec -n ginvault deploy/pagamenti -c istio-proxy -- sh -c 'nc -z -w 5 api.stripe.com 443 2>/dev/null && echo APERTO || echo BLOCCATO'
+```
+
+### AuthorizationPolicy e identità
+
+```powershell
+kubectl get serviceaccount -n ginvault                 # default più le otto dei microservizi
+# Nel container dell'applicazione nessun token dell'API di Kubernetes (automountServiceAccountToken: false)...
+kubectl exec -n ginvault deploy/edizioni -c edizioni -- ls /var/run/secrets/kubernetes.io/serviceaccount   # No such file or directory
+# ...il sidecar ha il suo, per farsi firmare il certificato da istiod
+kubectl exec -n ginvault deploy/edizioni -c istio-proxy -- ls /var/run/secrets/tokens                     # istio-token
+# Dalla parte di chi riceve: chi ha chiamato ricette, e con quale identità (source_principal)
+kubectl exec -n ginvault deploy/edizioni -c edizioni -- wget -qO /dev/null -T 5 http://ricette:8082/health
+kubectl exec -n ginvault deploy/ricette -c istio-proxy -- pilot-agent request GET stats/prometheus 2>$null | Select-String 'istio_requests_total\{reporter="destination"' | ForEach-Object { if ($_.Line -match 'source_workload="([^"]*)".*source_principal="([^"]*)"') { '{0,-10} {1}' -f $Matches[1], $Matches[2] } }
+#   edizioni   spiffe://cluster.local/ns/ginvault/sa/edizioni
+kubectl describe authorizationpolicy verso-ricette -n ginvault   # gateway ed edizioni, porta 8082
+
+# Una chiamata non prevista, da ricette a magazzino, con un container effimero con curl:
+# esce dal sidecar di ricette con l'identità di ricette, e quello di magazzino risponde 403
+$r = kubectl get pod -n ginvault -l app.kubernetes.io/name=ricette -o jsonpath='{.items[0].metadata.name}'
+$c = "curl-$(Get-Random -Maximum 100000)"
+kubectl debug -n ginvault $r --image=curlimages/curl:8.11.1 --container=$c --quiet -- sleep 600 | Out-Null
+do { Start-Sleep -Seconds 1; kubectl exec -n ginvault $r -c $c -- true 2>$null } until ($LASTEXITCODE -eq 0)
+kubectl exec -n ginvault $r -c $c -- curl -s -w ' %{http_code}' http://magazzino:8084/health   # RBAC: access denied 403
+```
+
+Il container effimero resta nella spec del pod (terminato) finché il pod non si
+ricrea; ogni prova vuole un nome nuovo, per questo `Get-Random`.
+
+### Kafka, dentro kafka-0
+
+```powershell
+kubectl get statefulset,pod,pvc,job -n ginvault -l 'app.kubernetes.io/name in (kafka,kafka-topic)'
+kubectl top pod -n ginvault kafka-0
+# KRaft a un nodo: un solo voter, che è anche il leader
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server localhost:9092 describe --status
+# I consumer group di pagamenti e notifiche (produzione ed edizioni sono più sopra)
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group pagamenti
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group notifiche
+# I dead letter topic: 3 partizioni come gli altri
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic produzione.dlt
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic edizioni.dlt
+# I messaggi scartati, con gli header kafka_dlt-* (si ferma dopo 5 s senza messaggi)
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic produzione.dlt --from-beginning --timeout-ms 5000 --formatter-property print.headers=true
+# Gli eventi di magazzino, con la chiave (la botanica)
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic magazzino.eventi --from-beginning --timeout-ms 5000 --formatter-property print.key=true
+```
+
+Chiave e partizione, su un topic di prova: i messaggi finti nei topic veri li
+leggerebbero i consumer. I messaggi si scrivono dentro `kafka-0` (`echo`), non
+dallo stdin di PowerShell 5.1, che aggiungerebbe un BOM e un `\r` a ogni riga.
+
+```powershell
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic prova.chiavi --partitions 3 --replication-factor 1
+kubectl exec -n ginvault kafka-0 -- sh -c 'for m in ed-1:uno ed-2:due ed-1:tre lavanda:quattro ed-1:cinque; do echo $m; done | KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic prova.chiavi --reader-property parse.key=true --reader-property key.separator=:'
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic prova.chiavi --from-beginning --timeout-ms 5000 --formatter-property print.key=true --formatter-property print.partition=true
+#   ed-1 sempre nella stessa partizione, in ordine: uno, tre, cinque
+kubectl exec -n ginvault kafka-0 -- env KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --delete --topic prova.chiavi
+```
+
+### Database
+
+Le query leggono e basta; i nomi di tabelle e colonne sono quelli delle entità
+JPA (e di `notifiche/src/database/schema.ts`).
+
+```powershell
+kubectl exec -n ginvault deploy/edizioni-db -- psql -U edizioni -d edizioni -c "\dt"
+# Edizioni: gli eventi in uscita (outbox) e quelli già elaborati, con l'esito
+kubectl exec -n ginvault deploy/edizioni-db -- psql -U edizioni -d edizioni -c 'select tipo, chiave, pubblicato_il, tentativi from outbox order by creato_il'
+kubectl exec -n ginvault deploy/edizioni-db -- psql -U edizioni -d edizioni -c 'select event_id, tipo, esito, partizione, posizione from evento_elaborato'
+kubectl logs -n ginvault deploy/edizioni --tail=30     # partizioni assegnate, rese applicate (INFO) e rifiutate (WARN)
+# Produzione: i piani, gli eventi già elaborati, le integrazioni da magazzino (gRPC)
+kubectl exec -n ginvault deploy/produzione-db -- psql -U produzione -d produzione -c "select edizione_id, botanica, kg_previsti, kg_disponibili from piano_di_produzione"
+kubectl exec -n ginvault deploy/produzione-db -- psql -U produzione -d produzione -c "select event_id, tipo, topic, partizione, posizione from evento_elaborato"
+kubectl exec -n ginvault deploy/produzione-db -- psql -U produzione -d produzione -c 'select piano_id, lotto_id, origine, kg, motivo from piano_integrazione'
+# Magazzino: le riserve dei lotti. Una riserva annullata (compensazione) sparisce da
+# qui e lascia un WARN 'Riserva annullata' nel log di magazzino
+kubectl exec -n ginvault deploy/magazzino-db -- psql -U magazzino -d magazzino -c 'select lotto_id, piano_id, kg, riservata_da from lotto_riserva'
+# Pagamenti: il metodo di GinVault (CARTA_DI_PROVA; pm_card_visa nelle righe di prima
+# della versione 2) e il riferimento presso Stripe (pi_...)
+kubectl exec -n ginvault deploy/pagamenti-db -- psql -U pagamenti -d pagamenti -c 'select * from pagamento'
+# Notifiche: gli avvisi salvati
+kubectl exec -n ginvault deploy/notifiche-db -- psql -U notifiche -d notifiche -c 'select tipo, destinatario, titolo, creata_il, letta_il from notifica order by creata_il'
+# Un pod di notifiche ripartito senza il suo database: nel log precedente c'è ECONNREFUSED
+kubectl logs -n ginvault <pod notifiche> --previous --tail=5
+```
