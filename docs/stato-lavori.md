@@ -10,10 +10,12 @@ e il punto esatto in cui siamo arrivati.
   merge `0a6f5b6`) e subito dopo la PR #14 (`miglioramenti-demo` in `main`,
   merge `be2c9cb`). I branch delle PR dalla #1 alla #15 erano già dentro
   `main` e sono stati cancellati.
-- **Il pagamento dal browser è ancora da provare.** Le due PR sono state unite
-  prima della prova dell'utente: il modulo di Stripe non è mai stato usato
-  dal browser con il login. Se qualcosa non va si corregge su `main`: il
-  gruppo tiene tutto, niente PR di annullamento.
+- **Il pagamento dal browser è provato** (22 dicembre sera, dall'utente, con il
+  login e lo Stripe vero in modalità test): la `4242` è CONFERMATA, la `0002`
+  ANNULLATA per pagamento rifiutato. Vedi
+  [Pagamento con Stripe e interfaccia](#pagamento-con-stripe-e-interfaccia).
+  Le PR #14 e #15 erano state unite prima di questa prova; il gruppo tiene
+  tutto in `main`.
 - Dopo la sistemazione delle PR #11-#13 si è lavorato direttamente su `main`, un
   commit per punto; per le PR #14 e #15 si è tornati ai branch.
 - **PR #11, #12 e #13** (Giovanni, 21 e 22 dicembre): il codice allineato a
@@ -69,17 +71,15 @@ e il punto esatto in cui siamo arrivati.
   volta il 22 dicembre sera con `pagamento-stripe`: `edizioni:0.11`,
   `pagamenti:0.4`, `frontend:0.10`; restano `produzione:0.7`, `gateway:0.6`,
   `ricette:0.3`, `magazzino:0.4`, `notifiche:0.2`. 19 pod Running, dead letter topic vuoti.
-- **La prova del pagamento con il vecchio menu era fatta a metà**, e va rifatta
-  con il modulo di Stripe. La Visa di prova
-  (`CARTA_DI_PROVA`, prenotazione `e38da825`, dal browser dell'utente) è
-  diventata CONFERMATA, con `RichiestaPagamento` e `PagamentoRiuscito` alla
-  versione 2 e niente nei dead letter topic. **La carta rifiutata
-  (`CARTA_DI_PROVA_RIFIUTATA` → ANNULLATA) non è ancora stata provata.**
-- **Sul cluster ci sono solo i dati demo** di `k8s/dati-demo.ps1`, rilanciato
+- **Sul cluster ci sono i dati demo** di `k8s/dati-demo.ps1`, rilanciato
   il 22 dicembre alle 16:30 con gli id nuovi: le tre storie pronte a partire,
   la prelazione di Giulia aperta fino al 29 dicembre 2026 alle 16:30. Le
   prenotazioni di prova di prima sono nei backup (`pg_dump`) in
-  `%USERPROFILE%\ginvault-backup` (l'ultimo è `20261222-163015`).
+  `%USERPROFILE%\ginvault-backup` (quello è `20261222-163015`).
+  In più, dalla prova del pagamento: 2 bottiglie confermate (la 1 e la 2)
+  sull'edizione d'autunno e un'edizione nuova con pompelmo (`c60b0121`), senza
+  prenotazioni attive. L'edizione d'estate di Giulia è intatta (111 bottiglie).
+  Da rimettere a posto prima dell'esame.
 - Sul cluster: 19 pod (2 repliche per ricette, produzione, notifiche e
   frontend), con Istio 1.31.4 (istiod, i sidecar nei microservizi e nel
   front-end, mTLS STRICT tra i sidecar, circuit breaker su edizioni → ricette).
@@ -464,11 +464,11 @@ gateway 47, produzione 78, ricette 43, magazzino 64, notifiche 20, front-end
 138, tutti verdi. **Pagamenti: 54 verdi, 6 saltati senza chiave e 1 in errore**
 in entrambi i giri completi,
 `PagamentiStripeTest.unaCartaDelModuloCheChiedeIl3DSecureFallisceConUnMessaggioChiaro`,
-con «Read timed out». È un difetto del test, non del servizio: è il primo della
+con «Read timed out». Era un difetto del test, non del servizio: è il primo della
 classe a fare una chiamata HTTP, e a freddo quella chiamata può superare i 500
-ms che il test concede allo Stripe finto. Da solo passa una volta su tre; con
-una chiamata di riscaldamento in `@BeforeAll` passa tre volte su tre (provato
-su una copia). **Da correggere.**
+ms che il test concede allo Stripe finto. **Corretto** con una chiamata di
+riscaldamento in `@BeforeAll`: la suite di Pagamenti è verde (62 test, 6
+saltati senza chiave) e la classe da sola passa tre volte su tre.
 
 **Deploy** (22 dicembre, sera): `edizioni:0.11`, `pagamenti:0.3`,
 `frontend:0.9`; gli altri invariati. 19 pod Running, dead letter topic vuoti,
@@ -483,9 +483,10 @@ in `%USERPROFILE%\ginvault-backup\20261222-190937-prima-pagamento-stripe`.
   `null`: chi aveva aperto la pagina prima del riavvio continuava a leggere
   «manca la chiave», senza richiederla. Ora è `no-store`, dal server e dal
   front-end.
-- La `STRIPE_PUBLISHABLE_KEY` messa nel `.env` è rifiutata da Stripe («Invalid
-  API Key»): va ricopiata dalla dashboard, poi `.\k8s\crea-secret.ps1` e
-  `kubectl rollout restart deployment/pagamenti -n ginvault`.
+- La `STRIPE_PUBLISHABLE_KEY` messa nel `.env` era rifiutata da Stripe
+  («Invalid API Key»). Sostituita dall'utente, funziona. Quando si cambia:
+  `.\k8s\crea-secret.ps1`, poi `kubectl rollout restart deployment/pagamenti
+  -n ginvault`.
 
 La pagina ora distingue quattro casi: chiave mancante, configurazione non letta
 (con lo stato HTTP), chiave rifiutata da Stripe, Stripe.js non caricato. Con
@@ -493,10 +494,21 @@ l'immagine vera e la chiave d'esempio della documentazione di Stripe il modulo
 compare, accetta la carta e manda a Edizioni un `ctoken_...` (Chromium separato,
 backend finto).
 
+**Prova dal browser con il login** (22 dicembre, sul cluster), controllata nei
+database e nei log:
+
+| Carta | Prenotazione | Esito |
+|---|---|---|
+| `4242` | `72c7b6a8`, 90,00 € | CONFERMATA, bottiglie 1 e 2, avviso «Prenotazione confermata» |
+| `0002` | `5b108e19`, 90,00 € | ANNULLATA (`PAGAMENTO_RIFIUTATO`), bottiglie di nuovo libere, avviso «Pagamento non riuscito» |
+| nessuna | `a74f32fa` | ANNULLATA (`SCADUTA`) dopo 15 minuti, avviso «Prenotazione scaduta» |
+
+Un solo addebito, dead letter topic vuoti, nessun messaggio fermo nelle outbox.
+
 ### Non provato
 
-- **Il pagamento dal browser con il login:** il modulo di Stripe con le due carte, la ricevuta,
-  l'annullamento, la campanella e la home con i dati veri.
+- Con il login, sul cluster: l'annullamento chiesto dall'utente. La ricevuta, la
+  campanella e la home di ogni ruolo non sono state controllate a una a una.
 - Gli screenshot (prima e dopo, 1440 e 390 px) hanno i dati di un backend finto
   e il modulo di Stripe non configurato: sono in
   `%USERPROFILE%\ginvault-screenshot\passo3-interfaccia`.
@@ -2205,13 +2217,11 @@ PowerShell come amministratore, con Compose spento.
 Il codice è finito: tutti i passi del piano, i quattro plus e l'allineamento
 alla Project Review 2 (vedi sopra). Resta il lavoro «da esame»:
 
-- **la prova dal browser** di quello che è entrato con le PR #14 e #15 (vedi
-  [Miglioramenti per la demo](#miglioramenti-per-la-demo) e
-  [Pagamento con Stripe e interfaccia](#pagamento-con-stripe-e-interfaccia)),
-  prima di tutto il pagamento;
-- **la carta rifiutata**: una prenotazione pagata con `4000 0000 0000 0002`
-  deve diventare ANNULLATA, senza niente nei dead letter topic;
-
+- **il resto della prova dal browser** di quello che è entrato con le PR #14 e
+  #15: l'annullamento chiesto dall'utente, la ricevuta, la campanella e la home
+  di ogni ruolo (il pagamento con le due carte è fatto, vedi
+  [Pagamento con Stripe e interfaccia](#pagamento-con-stripe-e-interfaccia));
+- **i dati demo da rimettere a posto** sul cluster prima dell'esame;
 - **la presentazione finale** (sezione 6 del piano), in `presentazione/`:
   obiettivi, le tre storie, DDD strategico, l'architettura con la legenda
   implementato / mock / ignorato, il tactical DDD di Edizioni, i quattro plus.

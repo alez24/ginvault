@@ -53,6 +53,13 @@ class PagamentiStripeTest {
     @BeforeAll
     static void avvia() {
         STRIPE.start();
+        // Riscaldamento: la prima chiamata carica SDK, client HTTP e WireMock, e a
+        // freddo può superare i 500 ms che i test concedono. Qui ha 10 secondi.
+        STRIPE.stubFor(post(urlEqualTo("/v1/payment_intents")).willReturn(okJson("""
+                {"id": "pi_riscaldamento", "object": "payment_intent", "status": "succeeded",
+                 "amount": 9000, "currency": "eur"}""")));
+        new PagamentiStripe(CHIAVE, STRIPE.baseUrl(), Duration.ofSeconds(10), Duration.ofSeconds(10))
+                .addebita(richiesta(MetodoDiPagamento.CARTA_DI_PROVA));
     }
 
     @AfterAll
