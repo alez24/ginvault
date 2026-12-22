@@ -126,6 +126,25 @@ cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 > `RUOLI_SOCIO`, `RUOLI_DISTILLATORE` e `RUOLI_RESP_ACQUISTI`: i ruoli si sommano.
 > Il file `.env` non va mai committato (è nel `.gitignore`).
 
+**Se avevi già avviato Compose prima della PR #11.** Postgres legge la password
+solo quando crea il volume, e i tuoi volumi sono stati creati quando la password
+era il nome del servizio. Con password nuove i servizi non si collegano al loro
+database: nel `.env` scrivi proprio queste sei righe.
+
+```bash
+EDIZIONI_DB_PASSWORD=edizioni
+RICETTE_DB_PASSWORD=ricette
+PRODUZIONE_DB_PASSWORD=produzione
+MAGAZZINO_DB_PASSWORD=magazzino
+PAGAMENTI_DB_PASSWORD=pagamenti
+NOTIFICHE_DB_PASSWORD=notifiche
+```
+
+L'alternativa è `docker compose down -v` e password nuove: si riparte da zero,
+ma **si cancellano i dati di tutti i database**. Senza queste variabili
+`docker compose up` si ferma subito con «required variable
+EDIZIONI_DB_PASSWORD is missing a value».
+
 ### 3. Avvia tutto
 
 ```bash
