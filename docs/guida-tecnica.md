@@ -790,8 +790,28 @@ docker compose exec gateway sh -c "wget -S -qO /dev/null http://edizioni:8081/me
   compilarli.
 - Un servizio avviato da IntelliJ usa i default di `application.yml`: il suo DB
   su `localhost:544x` (esposto da `docker-compose.override.yml`) e la JWKS del
-  gateway su `localhost:8080`. Gli serve la password del DB nella variabile
-  `DB_PASSWORD` della sua *Run configuration*.
+  gateway su `localhost:8080`.
+- **La password del DB va messa nella *Run configuration*.** `application.yml`
+  non ha più una password di default (`password: ${DB_PASSWORD:}`), quindi
+  senza la variabile il servizio prova con una password vuota e non parte
+  (`password authentication failed` o «no password was provided»). In
+  *Run → Edit Configurations… → Environment variables* scrivi la stessa
+  password che Compose dà al suo database, cioè la riga `<SERVIZIO>_DB_PASSWORD`
+  del tuo `.env`. Con i volumi creati prima della PR #11 è il nome del
+  servizio:
+
+  | Servizio | Environment variables |
+  |---|---|
+  | edizioni | `DB_PASSWORD=edizioni` |
+  | ricette | `DB_PASSWORD=ricette` |
+  | produzione | `DB_PASSWORD=produzione` |
+  | magazzino | `DB_PASSWORD=magazzino` |
+  | pagamenti | `DB_PASSWORD=pagamenti` |
+  | notifiche (Node, fuori da IntelliJ: `$env:DB_PASSWORD='notifiche'; npm run start:dev`) | `DB_PASSWORD=notifiche` |
+
+  La *Run configuration* resta in `.idea/`, che è nel `.gitignore`: la password
+  non finisce in un commit. Non spuntare *Store as project file*, che la
+  salverebbe in `.run/`, dentro il repository.
 - Il gateway in Docker inoltra le richieste ai container, non al servizio
   avviato in IntelliJ.
 
