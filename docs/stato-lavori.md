@@ -5,12 +5,17 @@ e il punto esatto in cui siamo arrivati.
 
 ## In breve: dove siamo
 
-- **`main` più un branch da provare.** Su GitHub ci sono `main` e
-  `miglioramenti-demo`, con la **PR #14 aperta e da non unire** finché
-  l'utente non l'ha provata dal browser. Gli altri branch (quelli delle PR
-  dalla #1 alla #13) erano già dentro `main` e sono stati cancellati. Dopo la
-  sistemazione delle PR #11-#13 si è lavorato direttamente su `main`, un commit
-  per punto, con i compagni avvisati di non pushare nel frattempo.
+- **C'è solo `main`, con dentro tutto.** Il 22 dicembre `bobby023`, un compagno
+  del gruppo, ha unito la PR #15 (`pagamento-stripe` in `miglioramenti-demo`,
+  merge `0a6f5b6`) e subito dopo la PR #14 (`miglioramenti-demo` in `main`,
+  merge `be2c9cb`). I branch delle PR dalla #1 alla #15 erano già dentro
+  `main` e sono stati cancellati.
+- **Il pagamento dal browser è ancora da provare.** Le due PR sono state unite
+  prima della prova dell'utente: il modulo di Stripe non è mai stato usato
+  dal browser con il login. Se qualcosa non va si corregge su `main`: il
+  gruppo tiene tutto, niente PR di annullamento.
+- Dopo la sistemazione delle PR #11-#13 si è lavorato direttamente su `main`, un
+  commit per punto; per le PR #14 e #15 si è tornati ai branch.
 - **PR #11, #12 e #13** (Giovanni, 21 e 22 dicembre): il codice allineato a
   quello raccontato nella Project Review 2 e il repository pulito per l'esame
   (vedi [Allineamento alla Project Review 2](#allineamento-alla-project-review-2)).
@@ -49,22 +54,23 @@ e il punto esatto in cui siamo arrivati.
   (`2db8810`) e il test del 403 sull'`Origin` del WebSocket con un utente
   loggato (`842a150`).
 - **Pagamento con Stripe e interfaccia** (22 dicembre, branch
-  `pagamento-stripe`, partito da `miglioramenti-demo`, da non unire prima della
-  PR #14; vedi [la sezione](#pagamento-con-stripe-e-interfaccia)): il modulo
+  `pagamento-stripe`, PR #15; vedi [la sezione](#pagamento-con-stripe-e-interfaccia)): il modulo
   della carta di Stripe al posto del menu (`4a00999`), la prenotazione in tre
   passi con ricevuta e annullamento (`c3abb88`), campanella, home per ruolo,
   tracciabilità illustrata e stagioni (`6f4784c`), poi tag, deploy e documenti.
 - **Da fare a mano, una volta, da chi ha già avviato Compose:** le sei righe
   `<SERVIZIO>_DB_PASSWORD` nel proprio `.env` (README, «Avvio rapido»). Senza,
   `docker compose up` si ferma subito.
-- **Il cluster gira con il codice di `pagamento-stripe` (deploy provato il
-  22 dicembre).** Prima le immagini delle PR #11-#13, applicate come in
+- **Il cluster gira con il codice di `main` (`be2c9cb`, deploy provato il
+  22 dicembre):** confrontati i file compilati nei pod con quelli compilati da
+  `main`, uguali per tutti gli otto servizi. Prima le immagini delle PR #11-#13, applicate come in
   [«Aggiornare un cluster che gira già»](../k8s/README.md#aggiornare-un-cluster-che-gira-già)
   (Edizioni, Pagamenti e Notifiche insieme). Poi quelle del branch, l'ultima
   volta il 22 dicembre sera con `pagamento-stripe`: `edizioni:0.11`,
   `pagamenti:0.3`, `frontend:0.9`; restano `produzione:0.7`, `gateway:0.6`,
   `ricette:0.3`, `magazzino:0.4`, `notifiche:0.2`. 19 pod Running, dead letter topic vuoti.
-- **La prova del pagamento è fatta a metà.** La Visa di prova
+- **La prova del pagamento con il vecchio menu era fatta a metà**, e va rifatta
+  con il modulo di Stripe. La Visa di prova
   (`CARTA_DI_PROVA`, prenotazione `e38da825`, dal browser dell'utente) è
   diventata CONFERMATA, con `RichiestaPagamento` e `PagamentoRiuscito` alla
   versione 2 e niente nei dead letter topic. **La carta rifiutata
@@ -155,17 +161,22 @@ e il punto esatto in cui siamo arrivati.
 | `8e2ab93` (PR #14) | 22 dic | **Maggiore età**: la conferma serve per ogni acquisto, anche in prelazione |
 | `13d2634` (PR #14) | 22 dic | **Il cliente**: si sceglie da «Agisci come» e vede la tracciabilità di ciò che ha comprato |
 | `bbceda0` (PR #14) | 22 dic | **Dati demo**: id casuali fissi per formulazioni, edizioni ed eventi |
-| ultimo commit (PR #14) | 22 dic | `edizioni:0.10`, `gateway:0.6`, `produzione:0.7`, `frontend:0.8`, deploy, dati demo rilanciati, questo file |
+| `7fd4c9b` (PR #14) | 22 dic | `edizioni:0.10`, `gateway:0.6`, `produzione:0.7`, `frontend:0.8`, deploy, dati demo rilanciati, questo file |
+| `4a00999` (PR #15) | 22 dic | **Pagamento** con lo Stripe Payment Element, `RichiestaPagamento` v3 |
+| `c3abb88` (PR #15) | 22 dic | **Prenotazione** in tre passi, ricevuta, annullamento prima di pagare |
+| `6f4784c` (PR #15) | 22 dic | **Interfaccia**: campanella, home per ruolo, tracciabilità illustrata, stagioni |
+| `790c9f1` (PR #15) | 22 dic | `edizioni:0.11`, `pagamenti:0.3`, `frontend:0.9`, deploy, documenti, demo di Giulia |
 
-Le PR dalla #1 alla #13 sono unite in `main` con merge commit: quello della
+Le PR dalla #1 alla #15 sono unite in `main` con merge commit: quello della
 PR #4 è `3d00b6f`, quello della PR #5 è `7af367a`, quello della PR #6 è
 `1d63dad` (12 novembre), quello della PR #7 è `3b592e5` e quello della PR #8
 è `18e7fc0` (3 dicembre), quello della PR #9 è `35db3d1` e quello della PR
 #10 è `1829968` (14 dicembre), quello della PR #11 è `86033da` (21
 dicembre), quelli della PR #12 e della PR #13 sono `8905dbf` e `2cbf91d` (22
 dicembre). I sei commit sulla presentazione e quelli della sistemazione del 22
-dicembre sono direttamente su `main`, senza PR. La PR #14
-(`miglioramenti-demo`) è aperta: si unisce dopo la prova dal browser.
+dicembre sono direttamente su `main`, senza PR. La PR #15
+è entrata in `miglioramenti-demo` con `0a6f5b6`, e con la PR #14 (`be2c9cb`) in
+`main`: le ha unite `bobby023` il 22 dicembre.
 
 ## Allineamento alla Project Review 2
 
@@ -299,8 +310,8 @@ indietro. Un commit per punto, push diretto su `main`.
 
 Richiesta del 22 dicembre, per la demo d'esame del 18 gennaio: cinque passi
 sul branch `miglioramenti-demo`, uno dopo l'altro, un commit per passo solo con
-i test verdi, push del branch e PR #14 **da non unire** finché l'utente non
-l'ha provata dal browser.
+i test verdi, push del branch e PR #14, da unire dopo la prova dal browser. È stata
+unita prima della prova, da `bobby023`.
 
 ### Prima: il deploy delle PR #11-#13 e la prova del pagamento
 
@@ -410,14 +421,15 @@ solo se mancano, e cambiarli duplicherebbe i dati nei database che ci sono già.
 ## Pagamento con Stripe e interfaccia
 
 Branch `pagamento-stripe`, da `miglioramenti-demo` (22 dicembre), un commit per
-passo.
+passo. PR #15, unita da `bobby023` lo stesso giorno, prima della prova dal
+browser, che resta **da fare**.
 
 | Passo | Commit | Cosa |
 |---|---|---|
 | 1 | `4a00999` | **Pagamento.** Stripe Payment Element, solo carte e senza Link, nello stile del sito. Il browser crea un ConfirmationToken e manda a Edizioni solo quell'id, come `metodoPagamento` opaco. `RichiestaPagamento` v3 e `PagamentoRiuscito` con la carta per la ricevuta; le versioni di prima si leggono ancora. `GET /api/pagamenti/configurazione` dà la chiave pubblicabile. CSP: solo i domini della guida di Stripe |
 | 2 | `c3abb88` | **Tre passi.** Quantità, pagamento, conferma con ricevuta e ritiro. `POST /prenotazioni/{id}/annullamento` prima di pagare; con il pagamento partito risponde 409 `PAGAMENTO_IN_CORSO` |
 | 3 | `6f4784c` | **Interfaccia.** Campanella con i non letti, «Per te, oggi» nella home per ogni ruolo, tracciabilità come sentiero illustrato, colore e disegno per stagione |
-| 4 | questo commit | **Chiusura.** Test, tag, deploy, documenti, demo di Giulia |
+| 4 | `790c9f1` | **Chiusura.** Test, tag, deploy, documenti, demo di Giulia |
 
 ### Scelte
 
@@ -447,8 +459,16 @@ passo.
 | notifiche | 20 (codice non cambiato) |
 | front-end | 138, `tsc -b`, e i test e la build dentro `frontend:0.9` |
 
-Gateway, produzione, ricette e magazzino non sono cambiati e non sono stati
-rilanciati.
+Dopo l'unione, tutti i servizi rilanciati su `main` (`be2c9cb`): edizioni 167,
+gateway 47, produzione 78, ricette 43, magazzino 64, notifiche 20, front-end
+138, tutti verdi. **Pagamenti: 54 verdi, 6 saltati senza chiave e 1 in errore**
+in entrambi i giri completi,
+`PagamentiStripeTest.unaCartaDelModuloCheChiedeIl3DSecureFallisceConUnMessaggioChiaro`,
+con «Read timed out». È un difetto del test, non del servizio: è il primo della
+classe a fare una chiamata HTTP, e a freddo quella chiamata può superare i 500
+ms che il test concede allo Stripe finto. Da solo passa una volta su tre; con
+una chiamata di riscaldamento in `@BeforeAll` passa tre volte su tre (provato
+su una copia). **Da correggere.**
 
 **Deploy** (22 dicembre, sera): `edizioni:0.11`, `pagamenti:0.3`,
 `frontend:0.9`; gli altri invariati. 19 pod Running, dead letter topic vuoti,
@@ -462,7 +482,7 @@ deployment/pagamenti -n ginvault`), si prenota ma non si paga.
 
 ### Non provato
 
-- Dal browser con il login: il modulo di Stripe con le due carte, la ricevuta,
+- **Il pagamento dal browser con il login:** il modulo di Stripe con le due carte, la ricevuta,
   l'annullamento, la campanella e la home con i dati veri.
 - Gli screenshot (prima e dopo, 1440 e 390 px) hanno i dati di un backend finto
   e il modulo di Stripe non configurato: sono in
@@ -2172,11 +2192,10 @@ PowerShell come amministratore, con Compose spento.
 Il codice è finito: tutti i passi del piano, i quattro plus e l'allineamento
 alla Project Review 2 (vedi sopra). Resta il lavoro «da esame»:
 
-- **la PR #14**: provarla dal browser sul cluster (vedi
-  [Miglioramenti per la demo](#miglioramenti-per-la-demo)), poi unirla;
-- **il branch `pagamento-stripe`**: provarlo dal browser (vedi
+- **la prova dal browser** di quello che è entrato con le PR #14 e #15 (vedi
+  [Miglioramenti per la demo](#miglioramenti-per-la-demo) e
   [Pagamento con Stripe e interfaccia](#pagamento-con-stripe-e-interfaccia)),
-  poi la PR, dopo la #14;
+  prima di tutto il pagamento;
 - **la carta rifiutata**: una prenotazione pagata con `4000 0000 0000 0002`
   deve diventare ANNULLATA, senza niente nei dead letter topic;
 
