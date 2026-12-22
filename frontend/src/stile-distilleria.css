@@ -147,6 +147,13 @@
   line-height: 1.3;
 }
 
+/* Sul telefono, con tre indicatori, il terzo prende tutta la riga invece di restare solo a metà */
+@media (max-width: 47.99rem) {
+  .indicatore:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* L'indicatore principale ha un filo d'ottone in cima */
 .indicatore--principale {
   box-shadow: inset 0 2px 0 var(--ottone), var(--ombra);
@@ -811,8 +818,9 @@
   }
 }
 
+/* Dentro la scheda delle quote, tra il titolo e le bottiglie disegnate */
 .tiratura__regola {
-  margin: 0 0 1.75rem;
+  margin: 0.6rem 0 1.75rem;
 }
 
 

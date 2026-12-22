@@ -11,7 +11,7 @@ import { CRINALI_APERTURA, Divisore } from '../componenti/Montagne';
 import { Appare, Contatore } from '../componenti/Movimento';
 import { PulsantiAccesso } from '../componenti/PulsantiAccesso';
 import { StrisciaBotaniche } from '../componenti/StrisciaBotaniche';
-import { PAGINE, vociDelMenu } from '../navigazione';
+import { PAGINE } from '../navigazione';
 import { useSessione } from '../sessione/Sessione';
 
 const DOLCE = [0.22, 1, 0.36, 1] as const;
@@ -283,26 +283,18 @@ function Club() {
   );
 }
 
-/** Nell'apertura: login per chi non è entrato, le proprie aree per chi è entrato. */
+/**
+ * Nell'apertura: login per chi non è entrato, solo un saluto per chi è
+ * entrato. Le sue aree sono già nel menu in alto: ripeterle qui come
+ * pulsanti faceva due menu nella stessa schermata.
+ */
 function Azioni() {
   const { stato, utente } = useSessione();
-  const aree = vociDelMenu(utente).filter((pagina) => pagina !== PAGINE.home);
 
   if (utente) {
     return (
       <div className="apertura__azioni">
         <p className="saluto">Bentornato, {utente.nome ?? 'nella distilleria'}.</p>
-        <div className="pulsanti-accesso">
-          {aree.map((pagina, indice) => (
-            <Link
-              key={pagina.percorso}
-              to={pagina.percorso}
-              className={indice === 0 ? 'pulsante' : 'pulsante pulsante--contorno'}
-            >
-              {pagina.etichetta}
-            </Link>
-          ))}
-        </div>
       </div>
     );
   }

@@ -27,6 +27,50 @@
   margin-bottom: clamp(2.5rem, 6vw, 3.5rem);
 }
 
+/* Senza avvisi non lascia un buco sopra le prenotazioni */
+.soci__avvisi:empty {
+  margin-bottom: 0;
+}
+
+/*
+ * Su schermo largo due colonne: a sinistra gli avvisi e le proprie
+ * prenotazioni, a destra le edizioni da prenotare, che restano in vista
+ * mentre si scorre. Prima stava tutto in una colonna e metà pagina era vuota.
+ */
+@media (min-width: 62rem) {
+  .soci__corpo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem);
+    grid-template-areas:
+      'avvisi aperte'
+      'mie    aperte';
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(2.5rem, 5vw, 4.5rem);
+    align-items: start;
+  }
+
+  .soci__avvisi {
+    grid-area: avvisi;
+  }
+
+  .soci__sezione--mie,
+  .soci__stato {
+    grid-area: mie;
+  }
+
+  .soci__sezione--aperte {
+    position: sticky;
+    top: calc(var(--altezza-intestazione) + 1.5rem);
+    grid-area: aperte;
+  }
+
+  /* Nella colonna stretta la scheda resta leggibile: le etichette sopra i valori */
+  .soci__sezione--aperte .prenotazione__dati div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+}
+
 .avviso__piede {
   margin-top: 0.6rem;
   color: var(--testo-2);
@@ -178,8 +222,11 @@
   margin: 0;
 }
 
-.soci__sezione--aperte {
-  margin-top: clamp(2.5rem, 6vw, 3.5rem);
+/* In una colonna sola le edizioni da prenotare vengono dopo le proprie prenotazioni */
+@media (max-width: 61.99rem) {
+  .soci__sezione--aperte {
+    margin-top: clamp(2.5rem, 6vw, 3.5rem);
+  }
 }
 
 /* ------------------------------------------------------------------ area soci: le regole del club */
@@ -379,8 +426,49 @@
 
 .azione-soci__griglia {
   display: grid;
-  gap: 1.25rem;
+  gap: clamp(2.5rem, 6vw, 4rem);
   max-width: 46rem;
+}
+
+.azione-soci__colonna {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+}
+
+/* Il ritiro sta nella stessa sezione: niente spazi doppi tra i due */
+.azione-soci--con-ritiro {
+  padding-bottom: clamp(2rem, 5vw, 3.5rem);
+}
+
+.azione-soci--con-ritiro .ritiro {
+  padding-block: 0;
+}
+
+/* Accanto al ritiro la nota diventa un riquadro, come gli avvisi */
+.azione-soci--con-ritiro .azione-soci__nota {
+  padding: 1rem 1.2rem;
+  border-left: 3px solid var(--ottone);
+  border-radius: var(--raggio-scheda);
+  background: var(--bianco);
+  box-shadow: var(--ombra);
+}
+
+@media (min-width: 62rem) {
+  .azione-soci--con-ritiro .azione-soci__griglia {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-areas: 'ritiro azione';
+    align-items: start;
+    max-width: none;
+  }
+
+  .azione-soci--con-ritiro .azione-soci__colonna {
+    grid-area: azione;
+  }
+
+  .azione-soci--con-ritiro .ritiro {
+    grid-area: ritiro;
+  }
 }
 
 .azione-soci__scheda h2 {

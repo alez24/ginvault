@@ -263,8 +263,8 @@ Pagine per il ruolo SOCIO, con i dati veri di Edizioni e gli avvisi di Notifiche
 
 | Pagina | Cosa si vede |
 |---|---|
-| `/soci` | gli avvisi del club non letti (in diretta), le prenotazioni con stato, scadenza e numeri delle bottiglie, le edizioni che si possono ancora prenotare, le regole del club (dalle regole di vendita di Edizioni) |
-| `/soci/edizioni/{id}` | l'edizione vista dal socio: prenota, paga con una carta di prova, aspetta l'esito; poi le bottiglie numerate con il cartellino, il ritiro, la tracciabilità (ricetta, botanica e lotti con l'esito del controllo qualità, da Produzione) e la tiratura; online chiede la conferma della maggiore età con le quote che calano |
+| `/soci` | gli avvisi del club non letti (in diretta), le prenotazioni con stato, scadenza e numeri delle bottiglie, le edizioni che si possono ancora prenotare (su schermo largo in una colonna a destra che resta in vista), le regole del club (dalle regole di vendita di Edizioni) |
+| `/soci/edizioni/{id}` | l'edizione vista dal socio: prenota, paga con una carta di prova, aspetta l'esito; poi le bottiglie numerate con il cartellino, il ritiro (su schermo largo accanto alla propria prenotazione), la tracciabilità (ricetta, botanica e lotti con l'esito del controllo qualità, da Produzione) e la tiratura con le quote che calano. Online chiede la conferma della maggiore età |
 
 - **Prenotare.** In prelazione dalla quota dei soci, al massimo 2 bottiglie a
   45 €; dopo dalla quota online, al massimo 6 a 52 €. La regola è la stessa di
@@ -337,14 +337,19 @@ stanno dentro il paesaggio, e il crinale più vicino ne copre la base. Seguono i
 numeri (600 bottiglie, 7 giorni, 3 canali), l'edizione d'estate (bottiglia,
 lavanda e tiratura a bottigliette), la striscia delle botaniche (ginepro,
 lavanda, genziana, pino mugo), come nasce un'edizione in tre passi lungo un
-sentiero, il club dei soci.
+sentiero, il club dei soci. Chi è entrato trova nell'apertura solo un saluto: le
+sue aree sono già nel menu in alto, e ripeterle come pulsanti faceva due menu
+nella stessa schermata.
 
 **Back-office.** Ogni pagina ha in cima una fascia avorio che scende sulla neve
 con un crinale basso ([`TestataPagina.tsx`](src/componenti/TestataPagina.tsx)).
 Sotto, schede bianche con un'ombra leggera e le quote a bottigliette (SOCI
 abete, BAR ottone, ONLINE cielo). Nella pagina dell'edizione la bottiglia sta
 nella fascia, con il cartellino che prende stagione e tiratura dall'edizione;
-l'alone è di lavanda solo d'estate.
+nel piano di produzione c'è la stessa bottiglia, con le bottiglie producibili.
+L'alone è di lavanda solo d'estate. Nelle pagine a due colonne la colonna a
+destra (ricalcolo, integrazione di un lotto, note delle prove) resta in vista
+mentre si scorre.
 
 **Movimento**, con motion ([`Movimento.tsx`](src/componenti/Movimento.tsx)):
 parallasse leggero su foto, crinali e bottiglia dell'apertura; testi e immagini

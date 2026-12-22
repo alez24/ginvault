@@ -107,11 +107,15 @@ export function AreaSoci() {
           )}
         </div>
 
-        {risultato.stato === 'caricamento' && <p className="attesa">Carico le tue prenotazioni…</p>}
-        {risultato.stato === 'errore' && <ErroreOperazione errore={risultato.errore} onRiprova={ricarica} />}
+        {risultato.stato === 'caricamento' && <p className="attesa soci__stato">Carico le tue prenotazioni…</p>}
+        {risultato.stato === 'errore' && (
+          <div className="soci__stato">
+            <ErroreOperazione errore={risultato.errore} onRiprova={ricarica} />
+          </div>
+        )}
         {risultato.stato === 'pronto' && (
           <>
-            <section className="soci__sezione" aria-labelledby="prenotazioni-titolo">
+            <section className="soci__sezione soci__sezione--mie" aria-labelledby="prenotazioni-titolo">
               <h2 id="prenotazioni-titolo">Le tue prenotazioni</h2>
               {risultato.dati.prenotazioni.length === 0 ? (
                 <p className="vuoto">
@@ -127,9 +131,15 @@ export function AreaSoci() {
               )}
             </section>
 
-            {risultato.dati.aperte.length > 0 && (
-              <section className="soci__sezione soci__sezione--aperte" aria-labelledby="aperte-titolo">
-                <h2 id="aperte-titolo">Da prenotare</h2>
+            {/* Su schermo largo sta a destra e resta in vista: è quello che si può fare adesso */}
+            <section className="soci__sezione soci__sezione--aperte" aria-labelledby="aperte-titolo">
+              <h2 id="aperte-titolo">Da prenotare</h2>
+              {risultato.dati.aperte.length === 0 ? (
+                <p className="vuoto">
+                  Per ora nessuna edizione da prenotare. Quando la distilleria ne annuncia una ti arriva un avviso, e la
+                  trovi qui.
+                </p>
+              ) : (
                 <ul className="prenotazioni">
                   {risultato.dati.aperte.map((edizione) => (
                     <SchedaEdizioneAperta
@@ -140,8 +150,8 @@ export function AreaSoci() {
                     />
                   ))}
                 </ul>
-              </section>
-            )}
+              )}
+            </section>
           </>
         )}
       </div>

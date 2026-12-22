@@ -158,19 +158,24 @@ export function EdizioneSoci() {
       <Vetrina edizione={edizione} nome={nome} numeri={numeri} attiva={mie.some((p) => p.stato === 'IN_ATTESA_PAGAMENTO')} />
 
       <Divisore da="avorio" a="neve" variante={1} />
-      <section className="azione-soci" aria-label="La tua prenotazione">
+      {/* Con il ritiro, su schermo largo: il ritiro a sinistra, la propria prenotazione a destra */}
+      <section
+        className={confermate.length > 0 ? 'azione-soci azione-soci--con-ritiro' : 'azione-soci'}
+        aria-label="La tua prenotazione"
+      >
         <div className="contenitore azione-soci__griglia">
-          <LaTuaPrenotazione
-            edizione={edizione}
-            mie={mie}
-            regole={regole}
-            adesso={adesso}
-            onPrenotazione={conPrenotazione}
-          />
+          <div className="azione-soci__colonna">
+            <LaTuaPrenotazione
+              edizione={edizione}
+              mie={mie}
+              regole={regole}
+              adesso={adesso}
+              onPrenotazione={conPrenotazione}
+            />
+          </div>
+          {confermate.length > 0 && <Ritiro ritiro={confermate[0].ritiro} numeri={numeri} />}
         </div>
       </section>
-
-      {confermate.length > 0 && <Ritiro ritiro={confermate[0].ritiro} numeri={numeri} />}
       <Divisore da="neve" a="avorio" variante={2} />
       <Tracciabilita edizione={edizione} lotti={risultato.dati.lotti} />
       <Divisore da="avorio" a="neve" variante={0} />
@@ -553,7 +558,7 @@ function Ritiro({ ritiro, numeri }: { ritiro: DatiRitiro; numeri: number[] }) {
   const giorno = partiDelGiorno(ritiro.inizio);
   return (
     <section className="ritiro" aria-labelledby="ritiro-titolo">
-      <div className="contenitore ritiro__griglia">
+      <div className="ritiro__griglia">
         <Appare className="ritiro__foglio">
           {/* Le stesse informazioni sono scritte per esteso qui accanto */}
           <p className="foglio" aria-hidden="true">
