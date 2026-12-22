@@ -1,0 +1,25 @@
+%% Deploy su Kubernetes in orizzontale, per la slide.
+%% Stesso contenuto di ../12-deploy-kubernetes.mmd
+%% (fonti: k8s/*.yaml, k8s/ingress.yaml, k8s/kafka.yaml, k8s/istio/, k8s/README.md)
+flowchart LR
+    U(["Browser<br/>localhost"]) --> T["minikube<br/>tunnel"]
+    T --> I["Ingress<br/>nginx"]
+    subgraph ns["namespace ginvault · Istio mTLS STRICT · AuthorizationPolicy deny-by-default"]
+        direction LR
+        I -->|"/"| FE["frontend ×2"]
+        I -->|"/api /auth /oauth2"| GW["gateway ×1"]
+        subgraph svc[" "]
+            direction TB
+            RI["ricette ×2"]
+            ED["edizioni ×1"]
+            PR["produzione ×2"]
+            MG["magazzino ×1"]
+            PA["pagamenti ×1"]
+            NO["notifiche ×2"]
+        end
+        GW --> svc
+        ED -->|"circuit breaker"| RI
+        PR -->|gRPC| MG
+        svc -.-> K[("StatefulSet Kafka<br/>+ Job dei topic")]
+        svc --- DB[("6 Postgres<br/>+ PVC")]
+    end

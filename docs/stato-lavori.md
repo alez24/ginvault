@@ -132,11 +132,10 @@ e i punti aperti sono stati chiusi così.
 - **Cosa conserva l'Edizione:** oltre a id, versione e grammi per bottiglia
   (come dice la slide), anche il nome della botanica di stagione, la parola
   comune con Produzione e Magazzino. README corretto; in discussione va detto a voce.
-- **Diagrammi UML** in [`diagrammi.md`](diagrammi.md), in Mermaid: class diagram
-  dell'aggregato Edizione, sequence Edizioni → Ricette, collaboration del
-  raccolto scarso, state machine di Prenotazione ed Edizione, Kafka, gRPC.
-- **Le presentazioni** delle Project Review 1 e 2 sono in `presentazione/`;
-  lì andrà anche la terza, quella finale.
+- **Diagrammi UML** in [`presentazione/diagrammi/`](../presentazione/diagrammi/), in Mermaid:
+  class diagram dell'aggregato Edizione, sequence (Marco, gRPC, SAGA di Giulia, login),
+  collaboration del raccolto scarso, state machine di Prenotazione ed Edizione, Kafka, deploy.
+- **Le presentazioni** delle Project Review 1 e 2 e quella finale sono in `presentazione/`.
 - **Verifica sulle slide di lezione** (21 dicembre, seconda parte):
   - Stripe non compare in nessuna slide del corso (`01_slide_teoria/`): vale
     come servizio di terze parti «non visto a lezione» (manca solo la conferma
@@ -150,9 +149,9 @@ e i punti aperti sono stati chiusi così.
   - **nessuna password di default** negli `application.yml` e in
     `notifiche/src/configurazione.ts`;
   - Redis per rendere stateless il gateway (slide 08a) resta un plus non fatto.
-- **Materiale per la discussione** in [`presentazione/`](presentazione/README.md):
-  analisi, checklist, indice delle slide, diagrammi (Mermaid e PNG), demo,
-  domande sul codice, cose da sistemare.
+- **Materiale per la discussione** in [`presentazione/`](../presentazione/README.md):
+  la presentazione finale (`GinVault_Discussione_finale.pptx`, con le note per chi parla,
+  e il PDF) e i diagrammi Mermaid.
 - **Test** (21 dicembre): Pagamenti 45 (3 saltati: Stripe vero), Edizioni 143,
   gateway 35, Notifiche 20, front-end 106, tutti verdi. Un test di
   `EdizioniIntegrazioneTest` è fallito una volta per un timeout di 2 s del
@@ -1853,7 +1852,7 @@ alla Project Review 2 (vedi sopra). Resta il lavoro «da esame»:
 - **la presentazione finale** (sezione 6 del piano), in `presentazione/`:
   obiettivi, le tre storie, DDD strategico, l'architettura con la legenda
   implementato / mock / ignorato, il tactical DDD di Edizioni, i quattro plus.
-  I diagrammi sono pronti in [`diagrammi.md`](diagrammi.md);
+  Fatta: `presentazione/GinVault_Discussione_finale.pptx`, 28 slide con le note per chi parla, e il PDF;
 - **la checklist dei requisiti**, da compilare nel modulo della docente prima
   della discussione;
 - **la prova generale**: il raccolto scarso dall'inizio alla fine in
