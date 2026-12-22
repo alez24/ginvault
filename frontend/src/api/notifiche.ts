@@ -163,6 +163,27 @@ export function conTutteLette(stato: StatoAvvisi, adesso: string): StatoAvvisi {
   return { notifiche: stato.notifiche.map((n) => (n.lettaIl ? n : { ...n, lettaIl: adesso })), nonLette: 0 };
 }
 
+/** Cosa dice la campanella a chi non la vede: "Avvisi, 2 da leggere". */
+export function etichettaCampanella(nonLette: number): string {
+  if (nonLette <= 0) {
+    return 'Avvisi, nessuno da leggere';
+  }
+  return `Avvisi, ${nonLette} da leggere`;
+}
+
+/** Il numero sul bollino della campanella: fino a 9, poi "9+". Vuoto se non ce ne sono. */
+export function numeroSulBollino(nonLette: number): string {
+  if (nonLette <= 0) {
+    return '';
+  }
+  return nonLette > 9 ? '9+' : String(nonLette);
+}
+
+/** Chi riceve gli avvisi in diretta: chi agisce da socio o da cliente (gli avvisi parlano delle sue prenotazioni). */
+export function riceveAvvisi(ruoloAttivo: string | undefined): boolean {
+  return ruoloAttivo === 'SOCIO' || ruoloAttivo === 'CLIENTE';
+}
+
 /** Che aspetto dare all'avviso: la tiratura ridotta e gli annullamenti si notano di più. */
 export function tonoAvviso(tipo: TipoNotifica): 'informazione' | 'attenzione' {
   return tipo === 'TIRATURA_RIDOTTA' || tipo === 'PRENOTAZIONE_ANNULLATA' ? 'attenzione' : 'informazione';

@@ -9,6 +9,7 @@ import { Bottiglia, Cartellino } from '../../componenti/Bottiglia';
 import { BOTTIGLIE_PER_DISEGNO, QuoteInBottiglie } from '../../componenti/Bottiglie';
 import { AvvisoDiArrivo, Ricetta } from '../../componenti/Distilleria';
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
+import { classeStagione, EtichettaStagione } from '../../componenti/Stagione';
 import { Indicatori, TestataPagina } from '../../componenti/TestataPagina';
 import { PAGINE } from '../../navigazione';
 import {
@@ -70,15 +71,15 @@ export function DettaglioEdizione() {
   };
 
   const prenotate = CANALI.reduce((somma, canale) => somma + edizione.prenotate[canale], 0);
-  // La lavanda è il colore della sola edizione d'estate
+  // Ogni stagione ha il suo colore: l'alone dietro la bottiglia e il cartellino
   const stagione = edizioneDellaStagione(edizione.creataIl, edizione.stagione);
-  const estiva = stagione.includes('estate');
 
   return (
-    <section className={estiva ? 'pagina pagina--edizione pagina--estate' : 'pagina pagina--edizione'}>
+    <section className={`pagina pagina--edizione ${classeStagione(edizione.stagione)}`}>
       <title>{`${titolo} · GinVault`}</title>
       <TestataPagina
         ritorno={{ a: PAGINE.edizioni.percorso, testo: 'Tutte le edizioni' }}
+        sopra={<EtichettaStagione stagione={edizione.stagione} />}
         titolo={titolo}
         attacco={
           <>

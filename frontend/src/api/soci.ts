@@ -145,11 +145,6 @@ export function nomeEdizione(edizione: { creataIl: string; stagione?: Stagione |
   return edizioneDellaStagione(edizione.creataIl, edizione.stagione);
 }
 
-/** La lavanda è il colore della sola edizione d'estate. */
-export function estiva(nome: string): boolean {
-  return /estate/i.test(nome);
-}
-
 /** "n. 112 e 113", "n. 112", "n. 110, 111 e 112". */
 export function numeriBottiglie(numeri: number[]): string {
   if (numeri.length === 0) {

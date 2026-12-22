@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Edizione } from './edizioni';
 import {
   confermataDaPoco,
-  estiva,
   fase,
   nomeEdizione,
   numeriBottiglie,
@@ -217,14 +216,12 @@ describe('parole dell’area soci', () => {
     expect(numeriBottiglie([110, 111, 112])).toBe('n. 110, 111 e 112');
   });
 
-  it('il nome dell’edizione dalla stagione dell’annuncio, la lavanda solo d’estate', () => {
+  it('il nome dell’edizione dalla stagione dell’annuncio', () => {
     expect(nomeEdizione({ creataIl: '2026-06-01T10:00:00Z' })).toBe('Edizione d’estate 2026');
-    expect(estiva('Edizione d’estate 2026')).toBe(true);
-    expect(estiva(nomeEdizione({ creataIl: '2026-11-11T10:00:00Z' }))).toBe(false);
+    expect(nomeEdizione({ creataIl: '2026-11-11T10:00:00Z' })).toBe('Edizione d’autunno 2026');
   });
 
   it('con la stagione scelta il nome segue la scelta, non il mese', () => {
     expect(nomeEdizione({ creataIl: '2026-12-14T10:00:00Z', stagione: 'ESTATE' })).toBe('Edizione d’estate 2026');
-    expect(estiva(nomeEdizione({ creataIl: '2026-12-14T10:00:00Z', stagione: 'ESTATE' }))).toBe(true);
   });
 });

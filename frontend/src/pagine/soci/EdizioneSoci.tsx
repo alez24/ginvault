@@ -7,7 +7,6 @@ import { ErroreApi } from '../../api/http';
 import { NOMI_ESITI, produzione, type Tracciabilita as DatiTracciabilita } from '../../api/produzione';
 import {
   confermataDaPoco,
-  estiva,
   fase,
   passo,
   nomeEdizione,
@@ -26,7 +25,10 @@ import { BOTTIGLIE_PER_DISEGNO, QuoteInBottiglie } from '../../componenti/Bottig
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
 import { ErroreCarta, ModalitaTest, useModuloCarta } from '../../componenti/ModuloCarta';
 import { Divisore } from '../../componenti/Montagne';
+import { Rametto } from '../../componenti/illustrazioni/Illustrazioni';
+import { DisegnoBottiglia, DisegnoLotto, DisegnoRicetta, sentiero } from '../../componenti/illustrazioni/Tappe';
 import { Appare } from '../../componenti/Movimento';
+import { classeStagione, DisegnoStagione, EtichettaStagione } from '../../componenti/Stagione';
 import { daCliente, etichettaDi, PAGINE } from '../../navigazione';
 import { useAvvisi } from '../../sessione/Avvisi';
 import { useSessione } from '../../sessione/Sessione';
@@ -171,7 +173,7 @@ export function EdizioneSoci() {
   };
 
   return (
-    <article className={estiva(nome) ? 'soci pagina--estate' : 'soci'} aria-labelledby="edizione-titolo">
+    <article className={`soci ${classeStagione(edizione.stagione)}`} aria-labelledby="edizione-titolo">
       <title>{`${nome} · ${area} · GinVault`}</title>
       <Vetrina
         edizione={edizione}
@@ -205,7 +207,13 @@ export function EdizioneSoci() {
       {(!cliente || confermate.length > 0) && (
         <>
           <Divisore da="neve" a="avorio" variante={2} />
-          <Tracciabilita edizione={edizione} lotti={risultato.dati.lotti} />
+          <Tracciabilita
+            edizione={edizione}
+            lotti={risultato.dati.lotti}
+            numeri={numeri}
+            confermataIl={confermate[confermate.length - 1]?.pagamento?.confermataIl ?? null}
+            ritiro={confermate[0]?.ritiro ?? null}
+          />
           <Divisore da="avorio" a="neve" variante={0} />
         </>
       )}
@@ -236,11 +244,16 @@ function Vetrina({
   const botanica = edizione.botanicaDiStagione;
   return (
     <header className="vetrina">
+      {/* Il disegno della stagione, grande e chiaro, sul fondo della vetrina */}
+      {edizione.stagione && <DisegnoStagione stagione={edizione.stagione} className="vetrina__stagione" />}
       <div className="contenitore vetrina__griglia">
         <div className="vetrina__testo">
-          <Link className="ritorno" to={PAGINE.soci.percorso}>
-            {area}
-          </Link>
+          <div className="vetrina__sopra">
+            <Link className="ritorno" to={PAGINE.soci.percorso}>
+              {area}
+            </Link>
+            <EtichettaStagione stagione={edizione.stagione} />
+          </div>
           {ridotta && numeri.length > 0 && !avvisoChiuso && (
             <Avviso
               tipo="attenzione"
@@ -398,7 +411,7 @@ const PASSI: { chiave: Passo; nome: string }[] = [
 function Passi({ corrente }: { corrente: Passo }) {
   const indice = PASSI.findIndex((p) => p.chiave === corrente);
   return (
-    <ol className="passi" aria-label="I passi della prenotazione">
+    <ol className="passi-prenotazione" aria-label="I passi della prenotazione">
       {PASSI.map((p, i) => (
         <li
           key={p.chiave}
@@ -825,6 +838,8 @@ function Ritiro({ ritiro, numeri }: { ritiro: DatiRitiro; numeri: number[] }) {
 
 interface Tappa {
   chiave: string;
+  /** Il disegno sul sentiero. */
+  disegno: 'ricetta' | 'botanica' | 'lotti' | 'bottiglia';
   titolo: string;
   quando?: string;
   testo: string;
@@ -834,12 +849,19 @@ interface Tappa {
 /** "lotto 3f2a9c1e": le prime cifre dell'id, come sull'etichetta del sacco in magazzino. */
 const lotto = (lottoId: string) => `lotto ${lottoId.slice(0, 8)}`;
 
+/** Le bottiglie di chi guarda, se ne ha: l'ultima tappa del sentiero. */
+interface LeMieBottiglie {
+  numeri: number[];
+  confermataIl: string | null;
+  ritiro: DatiRitiro | null;
+}
+
 /**
  * Le tappe: la ricetta scelta dal panel e la botanica di stagione (da
  * Edizioni), poi i lotti con origine ed esito del controllo qualità (da
- * Produzione, se risponde).
+ * Produzione, se risponde), e alla fine le bottiglie di chi guarda.
  */
-function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null): Tappa[] {
+function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null, mie?: LeMieBottiglie): Tappa[] {
   const botanica = edizione.botanicaDiStagione;
   const annunciati = edizione.botanicaAnnunciataKg ?? edizione.botanicaDisponibileKg;
   const annunciata = edizione.tiraturaAnnunciata ?? edizione.tiratura;
@@ -847,6 +869,7 @@ function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null):
   return [
     {
       chiave: 'ricetta',
+      disegno: 'ricetta',
       titolo: 'La ricetta',
       quando: edizione.creataIl,
       testo: `Il distillatore ha annunciato l’edizione con la versione ${edizione.formulazione.versione} della ricetta, quella scelta dal panel d’assaggio. Per ${numero(annunciata)} bottiglie servivano ${numero(annunciati)} kg di ${botanica}.`,
@@ -858,6 +881,7 @@ function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null):
     },
     {
       chiave: 'botanica',
+      disegno: 'botanica',
       titolo: `La ${botanica}`,
       testo: meno
         ? `Il raccolto ha dato meno del previsto: ${numero(edizione.botanicaDisponibileKg)} kg invece di ${numero(annunciati)}, abbastanza per ${bottiglie(edizione.tiratura)}.`
@@ -868,7 +892,27 @@ function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null):
       ],
     },
     ...(lotti && lotti.lotti.length > 0 ? [tappaDeiLotti(lotti)] : []),
+    ...(mie && mie.numeri.length > 0 ? [tappaDelleBottiglie(edizione, mie)] : []),
   ];
+}
+
+/** L'arrivo: i numeri delle bottiglie di chi guarda e dove ritirarle. */
+function tappaDelleBottiglie(edizione: Edizione, mie: LeMieBottiglie): Tappa {
+  const una = mie.numeri.length === 1;
+  return {
+    chiave: 'bottiglia',
+    disegno: 'bottiglia',
+    titolo: una ? 'La tua bottiglia' : 'Le tue bottiglie',
+    quando: mie.confermataIl ?? undefined,
+    testo:
+      `${una ? 'È la bottiglia' : 'Sono le bottiglie'} ${numeriBottiglie(mie.numeri)} di ${numero(edizione.tiratura)}, ` +
+      `con il numero scritto sull’etichetta.` +
+      (mie.ritiro ? ` ${una ? 'La ritiri' : 'Le ritiri'} alla ${mie.ritiro.occasione}.` : ''),
+    dati: [
+      { etichetta: una ? 'Numero' : 'Numeri', valore: numeriBottiglie(mie.numeri) },
+      ...(mie.ritiro ? [{ etichetta: 'Ritiro', valore: `${giornoConNome(mie.ritiro.inizio)}, ${mie.ritiro.luogo}` }] : []),
+    ],
+  };
 }
 
 /** Ogni lotto arrivato per l'edizione: origine, kg, esito del controllo qualità, se è nelle bottiglie. */
@@ -878,11 +922,12 @@ function tappaDeiLotti(tracciabilita: DatiTracciabilita): Tappa {
   const primo = tracciabilita.lotti.map((l) => l.il).sort()[0];
   return {
     chiave: 'lotti',
+    disegno: 'lotti',
     titolo: usati.length === 1 ? 'Il lotto' : 'I lotti',
     quando: primo,
     testo:
       `Nella tua bottiglia c’è la ${tracciabilita.botanica} di ${usati.length === 1 ? 'un lotto' : `${numero(usati.length)} lotti`}, ` +
-      `tutti da ${tracciabilita.origineRichiesta} e conformi al controllo qualità del magazzino.` +
+      `${usati.length === 1 ? `da ${tracciabilita.origineRichiesta} e conforme` : `tutti da ${tracciabilita.origineRichiesta} e conformi`} al controllo qualità del magazzino.` +
       (scartati > 0
         ? ` ${scartati === 1 ? 'Un lotto è stato scartato' : `${numero(scartati)} lotti sono stati scartati`}: non entra nell’edizione.`
         : ''),
@@ -897,9 +942,33 @@ function tappaDeiLotti(tracciabilita: DatiTracciabilita): Tappa {
   };
 }
 
-/** Dalla ricetta alla bottiglia: le tappe una dopo l'altra, lungo un sentiero. */
-function Tracciabilita({ edizione, lotti }: { edizione: Edizione; lotti: DatiTracciabilita | null }) {
-  const tappe = tappeDellEdizione(edizione, lotti);
+/** Il disegno di una tappa, nel tondo sul sentiero. */
+function DisegnoTappa({ tappa, edizione, lotti }: { tappa: Tappa; edizione: Edizione; lotti: DatiTracciabilita | null }) {
+  switch (tappa.disegno) {
+    case 'ricetta':
+      return <DisegnoRicetta />;
+    case 'botanica':
+      return <Rametto botanica={edizione.botanicaDiStagione} className="tappa-disegno tappa-disegno--rametto" />;
+    case 'lotti':
+      return <DisegnoLotto conforme={lotti?.lotti.every((l) => l.esitoQualita !== 'NON_CONFORME') ?? true} />;
+    case 'bottiglia':
+      return <DisegnoBottiglia />;
+  }
+}
+
+/**
+ * Dalla ricetta alla bottiglia: le tappe una dopo l'altra lungo un sentiero
+ * che sale e scende, ognuna con il suo disegno. Sul telefono il sentiero
+ * scende in verticale.
+ */
+function Tracciabilita({
+  edizione,
+  lotti,
+  numeri,
+  confermataIl,
+  ritiro,
+}: { edizione: Edizione; lotti: DatiTracciabilita | null } & LeMieBottiglie) {
+  const tappe = tappeDellEdizione(edizione, lotti, { numeri, confermataIl, ritiro });
   return (
     <section className="tracciabilita" aria-labelledby="tracciabilita-titolo">
       <div className="contenitore">
@@ -910,27 +979,38 @@ function Tracciabilita({ edizione, lotti }: { edizione: Edizione; lotti: DatiTra
             {lotti && lotti.lotti.length > 0 ? ' e i lotti che l’hanno portata, con l’esito del controllo qualità.' : '.'}
           </p>
         </Appare>
-        <ol className="tappe">
-          {tappe.map((tappa, indice) => (
-            <li key={tappa.chiave} className="tappa">
-              <Appare className="tappa__corpo" ritardo={indice * 0.12}>
-                <p className="tappa__quando">{tappa.quando && <time dateTime={tappa.quando}>{data(tappa.quando)}</time>}</p>
-                <div className="scheda tappa__scheda">
-                  <h3>{tappa.titolo}</h3>
-                  <p>{tappa.testo}</p>
-                  <dl className="tappa__dati">
-                    {tappa.dati.map((dato) => (
-                      <div key={dato.etichetta}>
-                        <dt>{dato.etichetta}</dt>
-                        <dd>{dato.valore}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              </Appare>
-            </li>
-          ))}
-        </ol>
+        <div className="sentiero">
+          <svg className="sentiero__traccia" viewBox="0 0 1000 80" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d={sentiero(tappe.length)} />
+          </svg>
+          <ol className={`tappe tappe--${tappe.length}`}>
+            {tappe.map((tappa, indice) => (
+              <li key={tappa.chiave} className={`tappa tappa--${tappa.disegno}`}>
+                <Appare className="tappa__corpo" ritardo={indice * 0.12}>
+                  <div className="tappa__tondo">
+                    <DisegnoTappa tappa={tappa} edizione={edizione} lotti={lotti} />
+                  </div>
+                  <p className="tappa__quando">
+                    <span className="tappa__numero">Tappa {indice + 1}</span>
+                    {tappa.quando && <time dateTime={tappa.quando}>{data(tappa.quando)}</time>}
+                  </p>
+                  <div className="scheda tappa__scheda">
+                    <h3>{tappa.titolo}</h3>
+                    <p>{tappa.testo}</p>
+                    <dl className="tappa__dati">
+                      {tappa.dati.map((dato) => (
+                        <div key={dato.etichetta}>
+                          <dt>{dato.etichetta}</dt>
+                          <dd>{dato.valore}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                </Appare>
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
     </section>
   );

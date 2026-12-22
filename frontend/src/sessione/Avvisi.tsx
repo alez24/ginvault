@@ -10,9 +10,11 @@ import {
   indirizzoAvvisi,
   leggiMessaggio,
   notifiche,
+  riceveAvvisi,
   type Notifica,
   type StatoAvvisi,
 } from '../api/notifiche';
+import { useSessione } from './Sessione';
 
 /** collegato = il WebSocket è aperto e gli avvisi arrivano in diretta. */
 export type Collegamento = 'in collegamento' | 'collegato' | 'scollegato';
@@ -28,8 +30,11 @@ interface ValoreAvvisi extends StatoAvvisi {
 const Contesto = createContext<ValoreAvvisi | null>(null);
 
 /**
- * Gli avvisi del club per le pagine che contiene (l'area soci): li legge con
- * GET /notifiche e tiene aperto il WebSocket di Notifiche.
+ * Gli avvisi del club per tutto il sito, quando si agisce da socio o da
+ * cliente: li legge con GET /notifiche e tiene aperto un solo WebSocket di
+ * Notifiche, condiviso dalla campanella e dall'area soci. Per gli altri ruoli
+ * niente WebSocket, e il contesto vale null. Resta sempre montato: un cambio
+ * di ruolo non deve rimontare le pagine che contiene.
  *
  * - "connesso" → rilegge l'elenco: dentro ci sono anche le notifiche arrivate
  *   mentre il WebSocket era chiuso;
@@ -38,11 +43,17 @@ const Contesto = createContext<ValoreAvvisi | null>(null);
  *   JWT scaduto; mai dopo un 4401).
  */
 export function AvvisiInDiretta({ children }: { children: ReactNode }) {
+  const { utente } = useSessione();
+  // Di chi sono gli avvisi: null se non servono. Se cambia, si ricomincia da capo
+  const destinatario = utente && riceveAvvisi(utente.ruoloAttivo) ? utente.sub : null;
   const [stato, setStato] = useState<StatoAvvisi>(AVVISI_VUOTI);
   const [collegamento, setCollegamento] = useState<Collegamento>('in collegamento');
   const ascoltatori = useRef(new Set<(notifica: Notifica) => void>());
 
   useEffect(() => {
+    if (!destinatario) {
+      return;
+    }
     let socket: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let tentativo = 0;
@@ -93,8 +104,9 @@ export function AvvisiInDiretta({ children }: { children: ReactNode }) {
       finito = true;
       clearTimeout(timer);
       socket?.close(1000, 'Pagina chiusa');
+      setStato(AVVISI_VUOTI);
     };
-  }, []);
+  }, [destinatario]);
 
   const segnaLetta = useCallback((id: string) => {
     setStato((attuale) => conLetta(attuale, id, new Date().toISOString()));
@@ -117,7 +129,12 @@ export function AvvisiInDiretta({ children }: { children: ReactNode }) {
     () => ({ ...stato, collegamento, segnaLetta, segnaTutteLette, alNuovoAvviso }),
     [stato, collegamento, segnaLetta, segnaTutteLette, alNuovoAvviso],
   );
-  return <Contesto.Provider value={valore}>{children}</Contesto.Provider>;
+  return <Contesto.Provider value={destinatario ? valore : null}>{children}</Contesto.Provider>;
+}
+
+/** Gli avvisi, se ci sono (la campanella): null quando non si agisce da socio o da cliente. */
+export function useAvvisiSeCi(): ValoreAvvisi | null {
+  return useContext(Contesto);
 }
 
 export function useAvvisi(): ValoreAvvisi {

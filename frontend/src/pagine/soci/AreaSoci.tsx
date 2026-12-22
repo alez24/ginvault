@@ -4,7 +4,6 @@ import { Link } from 'react-router';
 import { edizioni, type Canale, type Edizione } from '../../api/edizioni';
 import { tonoAvviso } from '../../api/notifiche';
 import {
-  estiva,
   fase,
   NOMI_STATI_PRENOTAZIONE,
   nomeEdizione,
@@ -21,6 +20,7 @@ import { Bottiglia } from '../../componenti/Bottiglia';
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
 import { Divisore } from '../../componenti/Montagne';
 import { Appare } from '../../componenti/Movimento';
+import { classeStagione, EtichettaStagione } from '../../componenti/Stagione';
 import { daCliente } from '../../navigazione';
 import { useAvvisi } from '../../sessione/Avvisi';
 import { useSessione } from '../../sessione/Sessione';
@@ -203,7 +203,7 @@ function SchedaPrenotazione({ prenotazione: p }: { prenotazione: Prenotazione })
             : 'Il pagamento non è riuscito';
       break;
   }
-  const classi = ['carta', 'prenotazione', estiva(nome) && 'prenotazione--estate', p.stato === 'ANNULLATA' && 'prenotazione--annullata']
+  const classi = ['carta', 'prenotazione', classeStagione(p.edizione.stagione), p.stato === 'ANNULLATA' && 'prenotazione--annullata']
     .filter(Boolean)
     .join(' ');
   return (
@@ -212,8 +212,11 @@ function SchedaPrenotazione({ prenotazione: p }: { prenotazione: Prenotazione })
         <Bottiglia decorativa sizes="3rem" />
       </div>
       <div className="prenotazione__testo">
-        <p className={`stato stato--${p.stato.toLowerCase()}`}>
-          {aPunto === 'IN_PAGAMENTO' ? 'Pagamento in corso' : NOMI_STATI_PRENOTAZIONE[p.stato]}
+        <p className="prenotazione__sopra">
+          <span className={`stato stato--${p.stato.toLowerCase()}`}>
+            {aPunto === 'IN_PAGAMENTO' ? 'Pagamento in corso' : NOMI_STATI_PRENOTAZIONE[p.stato]}
+          </span>
+          <EtichettaStagione stagione={p.edizione.stagione} />
         </p>
         <h3 className="carta__titolo">
           <Link className="carta__collegamento" to={percorsoEdizioneSoci(p.edizione.id)}>
@@ -270,15 +273,18 @@ function SchedaEdizioneAperta({
   const nome = nomeEdizione(edizione);
   const puoi = possibilita(edizione, regole, prenotazioni, cliente);
   return (
-    <li className={estiva(nome) ? 'carta prenotazione prenotazione--estate' : 'carta prenotazione'}>
+    <li className={`carta prenotazione ${classeStagione(edizione.stagione)}`}>
       <div className="prenotazione__figura" aria-hidden="true">
         <Bottiglia decorativa sizes="3rem" />
       </div>
       <div className="prenotazione__testo">
-        <p className="stato stato--aperta">
-          {edizione.stato === 'IN_PRELAZIONE' && edizione.prelazioneFinoAl
-            ? `In prelazione fino al ${data(edizione.prelazioneFinoAl)}`
-            : 'In vendita'}
+        <p className="prenotazione__sopra">
+          <span className="stato stato--aperta">
+            {edizione.stato === 'IN_PRELAZIONE' && edizione.prelazioneFinoAl
+              ? `In prelazione fino al ${data(edizione.prelazioneFinoAl)}`
+              : 'In vendita'}
+          </span>
+          <EtichettaStagione stagione={edizione.stagione} />
         </p>
         <h3 className="carta__titolo">
           <Link className="carta__collegamento" to={percorsoEdizioneSoci(edizione.id)}>

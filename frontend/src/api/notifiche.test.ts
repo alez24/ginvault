@@ -7,8 +7,11 @@ import {
   conLetta,
   conNotifica,
   conTutteLette,
+  etichettaCampanella,
   indirizzoAvvisi,
   leggiMessaggio,
+  numeroSulBollino,
+  riceveAvvisi,
   tonoAvviso,
   type Notifica,
 } from './notifiche';
@@ -110,5 +113,20 @@ describe('gli avvisi nel browser', () => {
     expect(tonoAvviso('PRENOTAZIONE_ANNULLATA')).toBe('attenzione');
     expect(tonoAvviso('PRENOTAZIONE_CONFERMATA')).toBe('informazione');
     expect(tonoAvviso('RIMBORSO_ESEGUITO')).toBe('informazione');
+  });
+});
+
+describe('la campanella', () => {
+  it('il bollino: niente a zero, il numero fino a 9, poi 9+', () => {
+    expect([0, 1, 9, 10, 42].map(numeroSulBollino)).toEqual(['', '1', '9', '9+', '9+']);
+  });
+
+  it('per chi non la vede dice quanti avvisi ci sono, anche oltre 9', () => {
+    expect(etichettaCampanella(0)).toBe('Avvisi, nessuno da leggere');
+    expect(etichettaCampanella(12)).toBe('Avvisi, 12 da leggere');
+  });
+
+  it('solo da socio e da cliente', () => {
+    expect(['SOCIO', 'CLIENTE', 'DISTILLATORE', 'RESP_ACQUISTI', 'ADMIN', undefined].filter(riceveAvvisi)).toEqual(['SOCIO', 'CLIENTE']);
   });
 });

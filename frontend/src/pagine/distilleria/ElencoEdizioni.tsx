@@ -6,6 +6,7 @@ import { ricette } from '../../api/ricette';
 import { Mensola } from '../../componenti/Bottiglie';
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
 import { Rametto } from '../../componenti/illustrazioni/Illustrazioni';
+import { classeStagione, EtichettaStagione } from '../../componenti/Stagione';
 import { Indicatori, TestataPagina } from '../../componenti/TestataPagina';
 import { PAGINE } from '../../navigazione';
 import { ilGiorno, maiuscola, numero } from '../../utilita/numeri';
@@ -45,8 +46,9 @@ export function ElencoEdizioni() {
       {risultato.stato === 'pronto' && risultato.dati.length > 0 && (
         <ul className="carte">
           {risultato.dati.map((edizione) => (
-            <li key={edizione.id} className="carta carta--edizione">
+            <li key={edizione.id} className={`carta carta--edizione carta--stagione ${classeStagione(edizione.stagione)}`}>
               <Rametto botanica={edizione.botanicaDiStagione} className="carta__rametto" />
+              <EtichettaStagione stagione={edizione.stagione} className="carta__stagione" />
               <h2 className="carta__titolo">
                 <Link to={`${PAGINE.edizioni.percorso}/${edizione.id}`} className="carta__collegamento">
                   {nomeEdizione(nomi?.get(edizione.formulazione.id), edizione.botanicaDiStagione)}

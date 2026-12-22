@@ -2,6 +2,12 @@ import { m, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { useRef, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
+import { edizioni } from '../api/edizioni';
+import { magazzino } from '../api/magazzino';
+import { produzione } from '../api/produzione';
+import { ricette } from '../api/ricette';
+import { soci } from '../api/soci';
+
 import { PAESAGGIO, PRATO } from '../assets/foto/foto';
 import { Avviso } from '../componenti/Avviso';
 import { Bottiglia, Cartellino } from '../componenti/Bottiglia';
@@ -11,8 +17,11 @@ import { CRINALI_APERTURA, Divisore } from '../componenti/Montagne';
 import { Appare, Contatore } from '../componenti/Movimento';
 import { PulsantiAccesso } from '../componenti/PulsantiAccesso';
 import { StrisciaBotaniche } from '../componenti/StrisciaBotaniche';
-import { PAGINE } from '../navigazione';
+import { nomeDelRuolo, PAGINE } from '../navigazione';
+import { useAvvisiSeCi } from '../sessione/Avvisi';
 import { useSessione } from '../sessione/Sessione';
+import { conAvvisi, perChiCompra, perGliAcquisti, perIlDistillatore, perLAmministratore, type Cosa } from '../utilita/perTe';
+import { useCaricamento } from '../utilita/useCaricamento';
 
 const DOLCE = [0.22, 1, 0.36, 1] as const;
 
@@ -37,6 +46,7 @@ export function Home() {
           )
         }
       />
+      <PerTe />
       <Cifre />
       <Divisore da="neve" a="avorio" variante={0} />
       <Estate />
@@ -126,6 +136,103 @@ function Apertura({ avviso }: { avviso: ReactNode }) {
         <svg viewBox="0 0 1440 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
           <path d={CRINALI_APERTURA.vicino} />
         </svg>
+      </div>
+    </section>
+  );
+}
+
+/** Un servizio che non risponde lascia vuota la sua parte, non tutta la home. */
+async function oVuoto<T>(promessa: Promise<T[]>): Promise<T[]> {
+  return promessa.catch(() => []);
+}
+
+/** I dati della home per il ruolo attivo: solo quelli che servono, con le API di quel ruolo. */
+async function caricaPerTe(ruolo: string, adesso: Date): Promise<Cosa[]> {
+  switch (ruolo) {
+    case 'SOCIO':
+    case 'CLIENTE': {
+      const [tutte, prenotazioni, regole] = await Promise.all([edizioni.elenco(), soci.prenotazioni(), soci.regole()]);
+      return perChiCompra({ edizioni: tutte, prenotazioni, regole }, ruolo === 'CLIENTE', adesso);
+    }
+    case 'DISTILLATORE': {
+      const [formulazioni, tutte, piani] = await Promise.all([
+        oVuoto(ricette.elenco()),
+        oVuoto(edizioni.elenco()),
+        oVuoto(produzione.piani()),
+      ]);
+      return perIlDistillatore({ formulazioni, edizioni: tutte, piani });
+    }
+    case 'RESP_ACQUISTI': {
+      const [ordini, lotti] = await Promise.all([oVuoto(magazzino.ordini()), oVuoto(magazzino.lotti())]);
+      return perGliAcquisti({ ordini, lotti }, adesso);
+    }
+    case 'ADMIN':
+      return perLAmministratore();
+    default:
+      return [];
+  }
+}
+
+/** Quando non c'è niente in sospeso, per ruolo. */
+const NIENTE: Record<string, string> = {
+  SOCIO: 'nessuna prenotazione da pagare e nessuna edizione da prenotare. Quando ne annunciamo una nuova arriva l’avviso.',
+  CLIENTE: 'nessuna edizione in vendita online adesso. Quando ne apre una arriva l’avviso.',
+  DISTILLATORE: 'nessuna prova in assaggio, nessun piano a cui manca la botanica.',
+  RESP_ACQUISTI: 'nessun ordine da ricevere e nessun lotto scartato.',
+};
+
+/**
+ * Subito sotto l'apertura, per chi è entrato: cosa lo aspetta con il ruolo
+ * attivo. Non ripete il menu: ogni voce porta a una cosa precisa.
+ */
+function PerTe() {
+  const { utente } = useSessione();
+  const avvisi = useAvvisiSeCi();
+  const ruolo = utente?.ruoloAttivo ?? '';
+  const { risultato } = useCaricamento(() => caricaPerTe(ruolo, new Date()), `${utente?.sub ?? ''}:${ruolo}`);
+
+  if (!utente || !ruolo) {
+    return null;
+  }
+  // Gli avvisi da leggere arrivano in diretta: si aggiungono qui, senza ricaricare il resto
+  const cose = conAvvisi(
+    risultato.stato === 'pronto' ? risultato.dati : [],
+    avvisi?.nonLette ?? 0,
+    avvisi?.notifiche.find((n) => !n.lettaIl)?.titolo,
+  );
+
+  return (
+    <section className="per-te" aria-labelledby="per-te-titolo">
+      <div className="contenitore">
+        <div className="per-te__testa">
+          <p className="per-te__ruolo">Da {nomeDelRuolo(ruolo).toLowerCase()}</p>
+          <h2 id="per-te-titolo">Per te, oggi</h2>
+        </div>
+        {risultato.stato === 'caricamento' && <p className="attesa per-te__attesa">Un momento…</p>}
+        {risultato.stato === 'errore' && (
+          <p className="nota">Adesso non riesco a leggere cosa ti aspetta: il menu porta comunque a tutte le pagine.</p>
+        )}
+        {risultato.stato === 'pronto' && cose.length === 0 && (
+          <p className="per-te__vuoto">Niente in sospeso: {NIENTE[ruolo] ?? 'il menu porta a tutte le pagine.'}</p>
+        )}
+        {cose.length > 0 && (
+          <ul className="per-te__elenco">
+            {cose.map((cosa, i) => (
+              <li key={cosa.chiave} className={`per-te__cosa per-te__cosa--${cosa.tono}`}>
+                <Appare className="per-te__corpo" ritardo={i * 0.08}>
+                  <p className="per-te__tono">{cosa.tono === 'da-fare' ? 'Da fare' : 'Da sapere'}</p>
+                  <h3 className="per-te__titolo">{cosa.titolo}</h3>
+                  <p className="per-te__testo">{cosa.testo}</p>
+                  {cosa.collegamento && (
+                    <Link className="per-te__collegamento" to={cosa.collegamento.a}>
+                      {cosa.collegamento.testo}
+                    </Link>
+                  )}
+                </Appare>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   );
