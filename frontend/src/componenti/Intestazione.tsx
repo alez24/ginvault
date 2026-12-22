@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { ErroreApi } from '../api/http';
 import logoPng from '../assets/logo.png';
 import logoWebp from '../assets/logo.webp';
-import { accessibile, nomeDelRuolo, paginaDelRuolo, paginaDi, vociDelMenu } from '../navigazione';
+import { accessibile, etichettaDi, nomeDelRuolo, paginaDelRuolo, paginaDi, vociDelMenu } from '../navigazione';
 import { useSessione } from '../sessione/Sessione';
 import { Avviso } from './Avviso';
 
@@ -75,7 +75,7 @@ export function Intestazione() {
             {vociDelMenu(utente).map((pagina) => (
               <li key={pagina.percorso}>
                 <NavLink to={pagina.percorso} end={pagina.percorso === '/'}>
-                  {pagina.etichetta}
+                  {etichettaDi(pagina, utente)}
                 </NavLink>
               </li>
             ))}

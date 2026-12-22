@@ -398,6 +398,39 @@ class ProduzioneIntegrazioneTest {
         assertThat(letti).containsExactlyElementsOf(scritti);
     }
 
+    // ---------------------------------------------------------------- la tracciabilità del cliente
+
+    @Test
+    void conLaPrenotazioneConfermataIlClienteVedeLaTracciabilitaSoloDiQuellEdizione() throws Exception {
+        UUID comprata = pianoDaDodiciKg();
+        UUID altra = pianoDaDodiciKg();
+        String cliente = "Bearer " + GATEWAY.token("CLIENTE");   // github:42
+
+        mvc.perform(get("/tracciabilita/{edizione}", comprata).header(HttpHeaders.AUTHORIZATION, cliente))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.title").value("Tracciabilità riservata"));
+
+        UUID prenotazione = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        manda(EDIZIONI, comprata.toString(), prenotazioneConfermata(eventId, prenotazione, comprata, "github:42"));
+        // lo stesso evento due volte: una sola riga
+        manda(EDIZIONI, comprata.toString(), prenotazioneConfermata(eventId, prenotazione, comprata, "github:42"));
+        // la prenotazione di un altro, sull'altra edizione
+        manda(EDIZIONI, altra.toString(), prenotazioneConfermata(UUID.randomUUID(), UUID.randomUUID(), altra,
+                "google:2002"));
+
+        await().atMost(ENTRO).untilAsserted(() -> mvc.perform(get("/tracciabilita/{edizione}", comprata)
+                        .header(HttpHeaders.AUTHORIZATION, cliente))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.origineRichiesta").value(ORIGINE)));
+        await().atMost(ENTRO).until(() -> jdbc.queryForObject(
+                "select count(*) from acquisto_confermato where edizione_id = ?", Integer.class, altra) == 1);
+        mvc.perform(get("/tracciabilita/{edizione}", altra).header(HttpHeaders.AUTHORIZATION, cliente))
+                .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("select count(*) from acquisto_confermato where prenotazione_id = ?",
+                Integer.class, prenotazione)).isEqualTo(1);
+    }
+
     // ---------------------------------------------------------------- aiuti: messaggi
 
     /** Un piano per una nuova edizione d'estate (12 kg di lavanda, 20 g, 600 bottiglie), già creato. */
@@ -421,6 +454,21 @@ class ProduzioneIntegrazioneTest {
         payload.put("quote", Map.of("SOCI", 200, "BAR", 200, "ONLINE", 200));
         payload.put("stagione", "ESTATE");
         return busta(eventId, "EdizioneCreata", payload);
+    }
+
+    /** PrenotazioneConfermata v1, come la scrive l'outbox di Edizioni. */
+    private String prenotazioneConfermata(UUID eventId, UUID prenotazione, UUID edizione, String acquirente)
+            throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("prenotazioneId", prenotazione);
+        payload.put("edizioneId", edizione);
+        payload.put("acquirente", acquirente);
+        payload.put("canale", "ONLINE");
+        payload.put("bottiglie", 2);
+        payload.put("numeriBottiglia", List.of(112, 113));
+        payload.put("totale", new BigDecimal("104.00"));
+        payload.put("pagamentoId", UUID.randomUUID());
+        return busta(eventId, "PrenotazioneConfermata", payload);
     }
 
     /** ConsegnaRegistrata v1, come la scrive l'outbox di Magazzino: 12 kg ordinati. */

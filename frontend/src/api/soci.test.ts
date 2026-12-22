@@ -119,6 +119,18 @@ describe('quante bottiglie si possono ancora prenotare (possibilita)', () => {
     expect(possibilita(edizione({ stato: 'IN_VENDITA' }), REGOLE, mie)).toMatchObject({ giaPrenotate: 3, ancora: 3 });
   });
 
+  it('un cliente in prelazione aspetta la vendita online: PRELAZIONE', () => {
+    expect(possibilita(edizione(), REGOLE, [], true)).toMatchObject({
+      canale: 'ONLINE',
+      prezzo: 52,
+      massimo: 6,
+      ancora: 0,
+      motivo: 'PRELAZIONE',
+    });
+    // dopo la prelazione compra come tutti
+    expect(possibilita(edizione({ stato: 'IN_VENDITA' }), REGOLE, [], true)).toMatchObject({ ancora: 6, motivo: null });
+  });
+
   it('raggiunto il massimo: LIMITE', () => {
     const mie = [prenotazione({ bottiglie: 2, stato: 'CONFERMATA' })];
     expect(possibilita(edizione(), REGOLE, mie)).toMatchObject({ ancora: 0, motivo: 'LIMITE' });

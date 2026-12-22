@@ -13,6 +13,8 @@ import type { Ruolo, Utente } from './sessione/tipi';
 export interface Pagina {
   percorso: string;
   etichetta: string;
+  /** Un'etichetta diversa per un ruolo attivo: l'area soci, per un cliente, è «Le tue bottiglie». */
+  etichettaPer?: Partial<Record<Ruolo, string>>;
   /**
    * undefined = pubblica; [] = qualsiasi utente che ha fatto l'accesso;
    * altrimenti basta UNO dei ruoli elencati.
@@ -26,7 +28,8 @@ export const PAGINE = {
   edizioni: { percorso: '/distilleria/edizioni', etichetta: 'Edizioni', ruoli: ['DISTILLATORE'] },
   piani: { percorso: '/distilleria/piani', etichetta: 'Produzione', ruoli: ['DISTILLATORE'] },
   acquisti: { percorso: '/acquisti', etichetta: 'Acquisti', ruoli: ['RESP_ACQUISTI'] },
-  soci: { percorso: '/soci', etichetta: 'Area soci', ruoli: ['SOCIO'] },
+  // Anche il cliente: prenota online, paga e, con una prenotazione confermata, vede la tracciabilità
+  soci: { percorso: '/soci', etichetta: 'Area soci', etichettaPer: { CLIENTE: 'Le tue bottiglie' }, ruoli: ['SOCIO', 'CLIENTE'] },
   profilo: { percorso: '/profilo', etichetta: 'Il mio profilo', ruoli: [] },
 } satisfies Record<string, Pagina>;
 
@@ -70,6 +73,17 @@ export function paginaDi(percorso: string): Pagina {
   );
 }
 
+/** Come si chiama la pagina per chi la apre: dipende dal ruolo attivo. */
+export function etichettaDi(pagina: Pagina, utente: Utente | null): string {
+  const ruolo = utente?.ruoloAttivo as Ruolo | undefined;
+  return (ruolo && pagina.etichettaPer?.[ruolo]) || pagina.etichetta;
+}
+
+/** L'utente sta agendo da cliente: niente prelazione, tracciabilità solo di quello che ha comprato. */
+export function daCliente(utente: Utente | null): boolean {
+  return utente?.ruoloAttivo === 'CLIENTE';
+}
+
 /** Le voci del menu per questo utente (null = non ha fatto l'accesso). */
 export function vociDelMenu(utente: Utente | null): Pagina[] {
   return MENU.filter((pagina) => accessibile(utente, pagina));
@@ -83,7 +97,8 @@ export const RUOLI: Record<Ruolo, { nome: string; descrizione: string }> = {
   },
   CLIENTE: {
     nome: 'Cliente',
-    descrizione: 'Prenota la quota online dopo la prelazione (al massimo 6 bottiglie).',
+    descrizione:
+      'Prenota la quota online dopo la prelazione (al massimo 6 bottiglie) e segue la tracciabilità delle bottiglie che ha comprato.',
   },
   DISTILLATORE: {
     nome: 'Distillatore',

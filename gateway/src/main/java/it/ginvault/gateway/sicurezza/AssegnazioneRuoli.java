@@ -18,7 +18,9 @@ import org.springframework.stereotype.Component;
  * Google e GitHub dicono CHI è l'utente, non COSA può fare: i ruoli sono nostri.
  * L'identità è una stringa "provider:valore" (google:email oppure github:login),
  * confrontata senza distinguere maiuscole e minuscole.
- * Chi non compare in nessun elenco riceve il ruolo predefinito CLIENTE.
+ * Ogni account è anche CLIENTE: chiunque può comprare online, e chi ha altri
+ * ruoli lo sceglie con "Agisci come… Cliente". Chi non compare in nessun elenco
+ * è solo CLIENTE.
  *
  * Nota di dominio: SOCIO dà accesso all'area soci. Il diritto di prelazione su
  * un'edizione NON è un ruolo: lo verifica il servizio Edizioni (mock del Club).
@@ -37,12 +39,10 @@ public class AssegnazioneRuoli {
         aggiungi("ADMIN", elenchi.admin());
     }
 
-    /** Ruoli dell'identità indicata; null = identità non verificabile -> solo CLIENTE. */
+    /** Ruoli dell'identità indicata, sempre con CLIENTE; null = identità non verificabile -> solo CLIENTE. */
     public SortedSet<String> ruoliDi(String identita) {
-        SortedSet<String> ruoli = ruoliPerIdentita.get(normalizza(identita));
-        if (ruoli == null || ruoli.isEmpty()) {
-            return Collections.unmodifiableSortedSet(new TreeSet<>(List.of(RUOLO_PREDEFINITO)));
-        }
+        SortedSet<String> ruoli = new TreeSet<>(ruoliPerIdentita.getOrDefault(normalizza(identita), new TreeSet<>()));
+        ruoli.add(RUOLO_PREDEFINITO);
         return Collections.unmodifiableSortedSet(ruoli);
     }
 

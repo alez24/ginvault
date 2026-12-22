@@ -4,12 +4,14 @@ import java.math.BigDecimal;
 import java.time.Clock;
 
 import it.ginvault.produzione.applicazione.NuovoPiano;
+import it.ginvault.produzione.applicazione.ServizioAcquisti;
 import it.ginvault.produzione.applicazione.ServizioProduzione;
 import it.ginvault.produzione.dominio.ConsegnaArrivata;
 import it.ginvault.produzione.dominio.EsitoConsegna;
 import it.ginvault.produzione.infrastruttura.eventi.LettoreEventi.Busta;
 import it.ginvault.produzione.infrastruttura.eventi.LettoreEventi.ConsegnaRegistrataV1;
 import it.ginvault.produzione.infrastruttura.eventi.LettoreEventi.EdizioneCreataV1;
+import it.ginvault.produzione.infrastruttura.eventi.LettoreEventi.PrenotazioneConfermataV1;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
@@ -22,8 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  *  1. legge la busta (messaggio sbagliato -> EventoNonValido -> dead letter);
  *  2. eventId già in evento_elaborato -> evento già elaborato: si scarta;
- *  3. applica l'evento (crea il piano, o ricalcola la resa: in quel caso
- *     ScritturaOutbox aggiunge la riga di ResaRicalcolata);
+ *  3. applica l'evento (crea il piano, ricalcola la resa: in quel caso
+ *     ScritturaOutbox aggiunge la riga di ResaRicalcolata; o registra chi ha
+ *     comprato, da PrenotazioneConfermata);
  *  4. scrive l'eventId in evento_elaborato.
  *
  * Tutto nello stesso commit. Se qualcosa fallisce non resta niente, l'offset
@@ -39,13 +42,15 @@ public class ElaborazioneEventi {
     private final LettoreEventi lettore;
     private final EventiElaboratiRepository elaborati;
     private final ServizioProduzione servizio;
+    private final ServizioAcquisti acquisti;
     private final Clock orologio;
 
     ElaborazioneEventi(LettoreEventi lettore, EventiElaboratiRepository elaborati, ServizioProduzione servizio,
-                       Clock orologio) {
+                       ServizioAcquisti acquisti, Clock orologio) {
         this.lettore = lettore;
         this.elaborati = elaborati;
         this.servizio = servizio;
+        this.acquisti = acquisti;
         this.orologio = orologio;
     }
 
@@ -60,6 +65,7 @@ public class ElaborazioneEventi {
         }
         boolean elaborato = switch (messaggio.topic() + "/" + busta.tipo()) {
             case ConfigurazioneKafka.EDIZIONI + "/EdizioneCreata" -> edizioneCreata(busta, dove);
+            case ConfigurazioneKafka.EDIZIONI + "/PrenotazioneConfermata" -> prenotazioneConfermata(busta, dove);
             case ConfigurazioneKafka.MAGAZZINO + "/ConsegnaRegistrata" -> consegnaRegistrata(busta, dove);
             default -> false;
         };
@@ -84,6 +90,16 @@ public class ElaborazioneEventi {
             LOG.info("EdizioneCreata {} da {}: il piano dell'edizione {} c'è già, nessun cambiamento",
                     busta.eventId(), dove, evento.edizioneId());
         }
+        return true;
+    }
+
+    /** Chi ha comprato vede la tracciabilità dell'edizione anche da CLIENTE (TracciabilitaController). */
+    private boolean prenotazioneConfermata(Busta busta, String dove) {
+        PrenotazioneConfermataV1 evento = lettore.prenotazioneConfermata(busta);
+        boolean nuova = acquisti.registra(evento.prenotazioneId(), evento.edizioneId(), evento.acquirente(),
+                busta.occorsoIl());
+        LOG.info("PrenotazioneConfermata {} da {}: prenotazione {} dell'edizione {}{}", busta.eventId(), dove,
+                evento.prenotazioneId(), evento.edizioneId(), nuova ? "" : ", già registrata");
         return true;
     }
 

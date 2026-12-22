@@ -26,20 +26,20 @@ class AssegnazioneRuoliTest {
     }
 
     @Test
-    void unUtentePuoAvereRuoliMultipli() {
-        assertThat(ruoli.ruoliDi("github:socio1")).containsExactly("ADMIN", "SOCIO");
+    void unUtentePuoAvereRuoliMultipliERestaCliente() {
+        assertThat(ruoli.ruoliDi("github:socio1")).containsExactly("ADMIN", "CLIENTE", "SOCIO");
     }
 
     @Test
     void ilConfrontoIgnoraMaiuscoleESpazi() {
-        assertThat(ruoli.ruoliDi("google:mario.rossi@gmail.com")).containsExactly("SOCIO");
+        assertThat(ruoli.ruoliDi("google:mario.rossi@gmail.com")).containsExactly("CLIENTE", "SOCIO");
     }
 
     @Test
     void leAuthorityHannoIlPrefissoRole() {
         assertThat(ruoli.autoritaDi("github:distillatrice"))
                 .extracting(GrantedAuthority::getAuthority)
-                .containsExactly("ROLE_DISTILLATORE");
+                .containsExactly("ROLE_CLIENTE", "ROLE_DISTILLATORE");
     }
 
     @Test

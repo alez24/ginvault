@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   accessibile,
+  daCliente,
+  etichettaDi,
   PAGINE,
   paginaDelRuolo,
   paginaDi,
@@ -20,7 +22,7 @@ function cheAgisceCome(ruoloAttivo: string, ...ruoli: string[]): Utente {
   return { ...utente(...ruoli), ruoloAttivo };
 }
 
-const etichette = (u: Utente | null) => vociDelMenu(u).map((pagina) => pagina.etichetta);
+const etichette = (u: Utente | null) => vociDelMenu(u).map((pagina) => etichettaDi(pagina, u));
 
 describe('menu per ruolo', () => {
   it('chi non ha fatto l’accesso vede solo la distilleria', () => {
@@ -57,8 +59,17 @@ describe('menu per ruolo', () => {
     expect(etichette(utente('RESP_ACQUISTI'))).toEqual(['La distilleria', 'Acquisti', 'Il mio profilo']);
   });
 
-  it('un cliente ha solo il profilo', () => {
-    expect(etichette(utente('CLIENTE'))).toEqual(['La distilleria', 'Il mio profilo']);
+  it('un cliente ha le sue bottiglie: l’area soci, con un altro nome', () => {
+    expect(etichette(utente('CLIENTE'))).toEqual(['La distilleria', 'Le tue bottiglie', 'Il mio profilo']);
+    expect(accessibile(utente('CLIENTE'), PAGINE.soci)).toBe(true);
+    expect(daCliente(utente('CLIENTE'))).toBe(true);
+  });
+
+  it('chi ha altri ruoli può agire da cliente', () => {
+    const giulia = cheAgisceCome('CLIENTE', 'CLIENTE', 'SOCIO');
+    expect(etichette(giulia)).toEqual(['La distilleria', 'Le tue bottiglie', 'Il mio profilo']);
+    expect(daCliente(giulia)).toBe(true);
+    expect(daCliente(cheAgisceCome('SOCIO', 'CLIENTE', 'SOCIO'))).toBe(false);
   });
 });
 
@@ -87,6 +98,7 @@ describe('pagine protette', () => {
     expect(paginaDelRuolo('DISTILLATORE')).toBe(PAGINE.formulazioni);
     expect(paginaDelRuolo('RESP_ACQUISTI')).toBe(PAGINE.acquisti);
     expect(paginaDelRuolo('SOCIO')).toBe(PAGINE.soci);
+    expect(paginaDelRuolo('CLIENTE')).toBe(PAGINE.soci);
     expect(paginaDelRuolo('ADMIN')).toBe(PAGINE.home);
   });
 
@@ -100,6 +112,6 @@ describe('pagine protette', () => {
 
   it('spiega quale ruolo serve', () => {
     expect(ruoliRichiesti(PAGINE.formulazioni)).toBe('Distillatore');
-    expect(ruoliRichiesti(PAGINE.soci)).toBe('Socio del club');
+    expect(ruoliRichiesti(PAGINE.soci)).toBe('Socio del club o Cliente');
   });
 });

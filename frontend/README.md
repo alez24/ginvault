@@ -263,7 +263,7 @@ Pagine per il ruolo SOCIO, con i dati veri di Edizioni e gli avvisi di Notifiche
 
 | Pagina | Cosa si vede |
 |---|---|
-| `/soci` | gli avvisi del club non letti (in diretta), le prenotazioni con stato, scadenza e numeri delle bottiglie, le edizioni che si possono ancora prenotare (su schermo largo in una colonna a destra che resta in vista), le regole del club (dalle regole di vendita di Edizioni) |
+| `/soci` | gli avvisi del club non letti (in diretta), le prenotazioni con stato, scadenza e numeri delle bottiglie, le edizioni che si possono ancora prenotare (su schermo largo in una colonna a destra che resta in vista), le regole del club (dalle regole di vendita di Edizioni). Da cliente si chiama «Le tue bottiglie»: niente edizioni in prelazione e le regole della vendita online; nell'edizione la tracciabilità compare con una prenotazione confermata |
 | `/soci/edizioni/{id}` | l'edizione vista dal socio: prenota, paga con una carta di prova, aspetta l'esito; poi le bottiglie numerate con il cartellino, il ritiro (su schermo largo accanto alla propria prenotazione), la tracciabilità (ricetta, botanica e lotti con l'esito del controllo qualità, da Produzione) e la tiratura con le quote che calano. Prima di ogni prenotazione, anche in prelazione, chiede la conferma della maggiore età |
 
 - **Prenotare.** In prelazione dalla quota dei soci, al massimo 2 bottiglie a

@@ -345,6 +345,27 @@ class GatewaySicurezzaTest {
     }
 
     @Test
+    void chiHaAltriRuoliPuoAgireDaCliente() throws Exception {
+        // Giulia è socia, e quindi anche cliente (AssegnazioneRuoli): sceglie "Agisci come… Cliente"
+        ResponseCookie sessione = client.mutateWith(utenteGitHub("CLIENTE", "SOCIO")).mutateWith(csrf())
+                .post().uri("/auth/ruolo-attivo")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"ruolo\":\"CLIENTE\"}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.ruoloAttivo").isEqualTo("CLIENTE")
+                .returnResult().getResponseCookies().getFirst("SESSION");
+        assertThat(sessione).isNotNull();
+
+        // I servizi la vedono solo come cliente: Edizioni non le dà la prelazione dei soci
+        client.mutateWith(utenteGitHub("CLIENTE", "SOCIO"))
+                .get().uri("/api/edizioni/me")
+                .cookie(sessione.getName(), sessione.getValue())
+                .exchange()
+                .expectStatus().isOk();
+        assertThat(ruoliNelJwt()).containsExactly("CLIENTE");
+    }
+
+    @Test
     void unRuoloNonAssegnatoRisponde403() throws Exception {
         for (String ruolo : List.of("DISTILLATORE", "ADMIN", "INVENTATO", "")) {
             client.mutateWith(utenteGitHub("SOCIO")).mutateWith(csrf())

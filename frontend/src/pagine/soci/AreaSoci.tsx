@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { Link } from 'react-router';
 
 import { edizioni, type Canale, type Edizione } from '../../api/edizioni';
@@ -21,6 +21,7 @@ import { Bottiglia } from '../../componenti/Bottiglia';
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
 import { Divisore } from '../../componenti/Montagne';
 import { Appare } from '../../componenti/Movimento';
+import { daCliente } from '../../navigazione';
 import { useAvvisi } from '../../sessione/Avvisi';
 import { useSessione } from '../../sessione/Sessione';
 import { bottiglie, data, euro, giornoConNome, giorni, ilGiorno, numero, ora, traQuanto } from '../../utilita/numeri';
@@ -33,49 +34,58 @@ interface DatiArea {
   regole: RegoleDiVendita;
 }
 
-/** Le mie prenotazioni, le edizioni che si possono ancora prenotare e le regole del club, da Edizioni. */
-async function caricaArea(): Promise<DatiArea> {
+/**
+ * Le mie prenotazioni, le edizioni che si possono ancora prenotare e le regole del club, da Edizioni.
+ * Un cliente non vede quelle in prelazione: le prenota solo chi è socio.
+ */
+async function caricaArea(cliente: boolean): Promise<DatiArea> {
   const [prenotazioni, tutte, regole] = await Promise.all([soci.prenotazioni(), edizioni.elenco(), soci.regole()]);
-  const aperte = tutte.filter((edizione) => possibilita(edizione, regole, prenotazioni).ancora > 0);
+  const aperte = tutte.filter((edizione) => possibilita(edizione, regole, prenotazioni, cliente).ancora > 0);
   return { prenotazioni, aperte, regole };
 }
 
 /**
  * Area soci (storia di Giulia): gli avvisi del club in diretta (Notifiche), le
  * prenotazioni e le edizioni aperte (Edizioni), le regole della prelazione.
+ * Da cliente è «Le tue bottiglie»: le stesse cose, con le regole della
+ * vendita online e senza le edizioni in prelazione.
  */
 export function AreaSoci() {
   const { utente } = useSessione();
+  const cliente = daCliente(utente);
   const avvisi = useAvvisi();
-  const { risultato, ricarica, imposta } = useCaricamento(caricaArea, 'area-soci');
+  const carica = useCallback(() => caricaArea(cliente), [cliente]);
+  const { risultato, ricarica, imposta } = useCaricamento(carica, cliente ? 'area-cliente' : 'area-soci');
   const nome = utente?.nome?.split(' ')[0];
   const daLeggere = avvisi.notifiche.filter((notifica) => !notifica.lettaIl);
 
   // Un avviso in diretta vuol dire che qualcosa è cambiato (una conferma, una
   // tiratura): si rileggono i dati senza far sparire la pagina
   const { alNuovoAvviso } = avvisi;
-  useEffect(() => alNuovoAvviso(() => void caricaArea().then(imposta, () => undefined)), [alNuovoAvviso, imposta]);
+  useEffect(() => alNuovoAvviso(() => void carica().then(imposta, () => undefined)), [alNuovoAvviso, carica, imposta]);
 
   return (
     <section className="soci" aria-labelledby="soci-titolo">
-      <title>Area soci · GinVault</title>
+      <title>{cliente ? 'Le tue bottiglie · GinVault' : 'Area soci · GinVault'}</title>
       <header className="paesaggio">
         <picture className="paesaggio__foto">
           <source media="(min-width: 48rem)" srcSet={PAESAGGIO.larga.srcSet} sizes="100vw" />
           <img src={PAESAGGIO.alta.src} srcSet={PAESAGGIO.alta.srcSet} sizes="100vw" alt="" />
         </picture>
         <div className="contenitore paesaggio__testo">
-          <h1 id="soci-titolo">Area soci</h1>
+          <h1 id="soci-titolo">{cliente ? 'Le tue bottiglie' : 'Area soci'}</h1>
           <p className="attacco">
-            {nome ? `Ciao ${nome}: qui` : 'Qui'} trovi le tue prenotazioni, gli avvisi del club e le edizioni che puoi
-            ancora prenotare.
+            {nome ? `Ciao ${nome}: qui` : 'Qui'} trovi le tue prenotazioni,{' '}
+            {cliente
+              ? 'gli avvisi e le edizioni in vendita online.'
+              : 'gli avvisi del club e le edizioni che puoi ancora prenotare.'}
           </p>
         </div>
         <Divisore da="trasparente" a="neve" variante={2} />
       </header>
 
       <div className="contenitore soci__corpo">
-        <div className="soci__avvisi" aria-label="Avvisi del club" aria-live="polite">
+        <div className="soci__avvisi" aria-label={cliente ? 'Avvisi' : 'Avvisi del club'} aria-live="polite">
           {daLeggere.map((notifica) => (
             <Avviso
               key={notifica.id}
@@ -119,8 +129,9 @@ export function AreaSoci() {
               <h2 id="prenotazioni-titolo">Le tue prenotazioni</h2>
               {risultato.dati.prenotazioni.length === 0 ? (
                 <p className="vuoto">
-                  Non hai ancora prenotazioni. Quando un’edizione viene annunciata hai{' '}
-                  {giorni(risultato.dati.regole.giorniDiPrelazione)} per prenotare, prima di tutti.
+                  {cliente
+                    ? `Non hai ancora prenotazioni. Un’edizione si compra online quando finiscono i ${giorni(risultato.dati.regole.giorniDiPrelazione)} di prelazione dei soci.`
+                    : `Non hai ancora prenotazioni. Quando un’edizione viene annunciata hai ${giorni(risultato.dati.regole.giorniDiPrelazione)} per prenotare, prima di tutti.`}
                 </p>
               ) : (
                 <ul className="prenotazioni">
@@ -136,8 +147,9 @@ export function AreaSoci() {
               <h2 id="aperte-titolo">Da prenotare</h2>
               {risultato.dati.aperte.length === 0 ? (
                 <p className="vuoto">
-                  Per ora nessuna edizione da prenotare. Quando la distilleria ne annuncia una ti arriva un avviso, e la
-                  trovi qui.
+                  {cliente
+                    ? 'Per ora nessuna edizione in vendita online. Quando finisce la prelazione dei soci la trovi qui.'
+                    : 'Per ora nessuna edizione da prenotare. Quando la distilleria ne annuncia una ti arriva un avviso, e la trovi qui.'}
                 </p>
               ) : (
                 <ul className="prenotazioni">
@@ -147,6 +159,7 @@ export function AreaSoci() {
                       edizione={edizione}
                       regole={risultato.dati.regole}
                       prenotazioni={risultato.dati.prenotazioni}
+                      cliente={cliente}
                     />
                   ))}
                 </ul>
@@ -156,7 +169,8 @@ export function AreaSoci() {
         )}
       </div>
 
-      {risultato.stato === 'pronto' && <Regole regole={risultato.dati.regole} />}
+      {risultato.stato === 'pronto' &&
+        (cliente ? <RegoleOnline regole={risultato.dati.regole} /> : <Regole regole={risultato.dati.regole} />)}
     </section>
   );
 }
@@ -241,13 +255,15 @@ function SchedaEdizioneAperta({
   edizione,
   regole,
   prenotazioni,
+  cliente,
 }: {
   edizione: Edizione;
   regole: RegoleDiVendita;
   prenotazioni: Prenotazione[];
+  cliente: boolean;
 }) {
   const nome = nomeEdizione(edizione);
-  const puoi = possibilita(edizione, regole, prenotazioni);
+  const puoi = possibilita(edizione, regole, prenotazioni, cliente);
   return (
     <li className={estiva(nome) ? 'carta prenotazione prenotazione--estate' : 'carta prenotazione'}>
       <div className="prenotazione__figura" aria-hidden="true">
@@ -310,6 +326,46 @@ function Regole({ regole }: { regole: RegoleDiVendita }) {
               <Appare ritardo={0.2}>
                 <h3>La quota dei soci non cala</h3>
                 <p>Se il raccolto delude, le bottiglie in meno escono dalla vendita online, poi dai bar.</p>
+              </Appare>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </>
+  );
+}
+
+/** Per chi agisce da cliente: le regole della vendita online. */
+function RegoleOnline({ regole }: { regole: RegoleDiVendita }) {
+  return (
+    <>
+      <Divisore da="neve" a="avorio" variante={3} />
+      <section className="regole fondo-avorio" aria-labelledby="regole-titolo">
+        <div className="contenitore">
+          <h2 id="regole-titolo">Come si compra online</h2>
+          <ul className="regole__elenco">
+            <li>
+              <Appare>
+                <h3>Dopo la prelazione dei soci</h3>
+                <p>
+                  Per {giorni(regole.giorniDiPrelazione)} un’edizione la prenotano solo i soci del club. Poi si apre la
+                  vendita online, a {euro(regole.prezzoOnline)} la bottiglia.
+                </p>
+              </Appare>
+            </li>
+            <li>
+              <Appare ritardo={0.1}>
+                <h3>Al massimo {bottiglie(regole.bottigliePerCliente)}</h3>
+                <p>
+                  Per ogni edizione, ognuna con il suo numero sul cartellino. Il numero arriva quando il pagamento è
+                  riuscito, e hai {numero(regole.minutiPerPagare)} minuti per pagare.
+                </p>
+              </Appare>
+            </li>
+            <li>
+              <Appare ritardo={0.2}>
+                <h3>Da dove viene la tua bottiglia</h3>
+                <p>Con il pagamento riuscito vedi la tracciabilità dell’edizione: la ricetta, i lotti e il loro controllo qualità.</p>
               </Appare>
             </li>
           </ul>

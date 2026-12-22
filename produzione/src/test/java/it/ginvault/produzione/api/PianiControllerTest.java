@@ -1,6 +1,8 @@
 package it.ginvault.produzione.api;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -21,8 +23,10 @@ import io.grpc.Status;
 import it.ginvault.produzione.applicazione.MagazzinoNonDisponibile;
 import it.ginvault.produzione.applicazione.PianoNonTrovato;
 import it.ginvault.produzione.applicazione.RiservaNonRiuscita;
+import it.ginvault.produzione.applicazione.ServizioAcquisti;
 import it.ginvault.produzione.applicazione.ServizioIntegrazioni;
 import it.ginvault.produzione.applicazione.ServizioProduzione;
+import it.ginvault.produzione.applicazione.TracciabilitaRiservata;
 import it.ginvault.produzione.applicazione.Viste.ConsegnaVista;
 import it.ginvault.produzione.applicazione.Viste.EsitoIntegrazioneVista;
 import it.ginvault.produzione.applicazione.Viste.FormulazioneVista;
@@ -85,6 +89,9 @@ class PianiControllerTest {
     @MockitoBean
     private ServizioIntegrazioni integrazioni;
 
+    @MockitoBean
+    private ServizioAcquisti acquisti;
+
     @Test
     void ilDistillatoreVedeIlPianoConLaConsegnaRidotta() throws Exception {
         when(servizio.piani(EDIZIONE)).thenReturn(List.of(piano()));
@@ -140,10 +147,32 @@ class PianiControllerTest {
     }
 
     @Test
-    void ilClienteNonVedeLaTracciabilita() throws Exception {
+    void ilClienteVedeLaTracciabilitaDellEdizioneCheHaComprato() throws Exception {
+        when(servizio.tracciabilita(EDIZIONE)).thenReturn(tracciabilita());
+
         mvc.perform(get("/tracciabilita/{edizione}", EDIZIONE).header(HttpHeaders.AUTHORIZATION, bearer("CLIENTE")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lotti[0].esitoQualita").value("CONFORME"));
+        verify(acquisti).verificaAcquisto(EDIZIONE, "github:42");   // il sub del token di prova
+    }
+
+    @Test
+    void ilClienteSenzaUnaPrenotazioneConfermataNonVedeLaTracciabilita() throws Exception {
+        doThrow(new TracciabilitaRiservata()).when(acquisti).verificaAcquisto(EDIZIONE, "github:42");
+
+        mvc.perform(get("/tracciabilita/{edizione}", EDIZIONE).header(HttpHeaders.AUTHORIZATION, bearer("CLIENTE")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.title").value("Tracciabilità riservata"));
         verifyNoInteractions(servizio);
+    }
+
+    @Test
+    void ilSocioNonPassaDalControlloDegliAcquisti() throws Exception {
+        when(servizio.tracciabilita(EDIZIONE)).thenReturn(tracciabilita());
+
+        mvc.perform(get("/tracciabilita/{edizione}", EDIZIONE).header(HttpHeaders.AUTHORIZATION, bearer("SOCIO")))
+                .andExpect(status().isOk());
+        verifyNoInteractions(acquisti);
     }
 
     @Test

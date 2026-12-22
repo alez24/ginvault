@@ -24,8 +24,9 @@ import { BOTTIGLIE_PER_DISEGNO, QuoteInBottiglie } from '../../componenti/Bottig
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
 import { Divisore } from '../../componenti/Montagne';
 import { Appare } from '../../componenti/Movimento';
-import { PAGINE } from '../../navigazione';
+import { daCliente, etichettaDi, PAGINE } from '../../navigazione';
 import { useAvvisi } from '../../sessione/Avvisi';
+import { useSessione } from '../../sessione/Sessione';
 import {
   bottiglie,
   data,
@@ -47,19 +48,27 @@ interface DatiEdizione {
   /** Le mie prenotazioni di questa edizione, dalla più recente. */
   mie: Prenotazione[];
   regole: RegoleDiVendita;
-  /** Lotti ed esito qualità, da Produzione; null se non risponde o l'edizione non ha ancora un piano. */
+  /**
+   * Lotti ed esito qualità, da Produzione; null se non risponde, se l'edizione
+   * non ha ancora un piano o se un cliente non ne ha comprato una bottiglia.
+   */
   lotti: DatiTracciabilita | null;
 }
 
-async function caricaEdizione(id: string): Promise<DatiEdizione> {
+/** La tracciabilità è un di più: senza Produzione la pagina si vede lo stesso. */
+const tracciabilita = (id: string) => produzione.tracciabilita(id).catch(() => null);
+
+async function caricaEdizione(id: string, cliente: boolean): Promise<DatiEdizione> {
   const [edizione, prenotazioni, regole, lotti] = await Promise.all([
     edizioni.trova(id),
     soci.prenotazioni(),
     soci.regole(),
-    // La tracciabilità è un di più: senza Produzione la pagina si vede lo stesso
-    produzione.tracciabilita(id).catch(() => null),
+    // Un cliente la chiede solo con una prenotazione confermata (sotto): Produzione gli risponderebbe 403
+    cliente ? Promise.resolve(null) : tracciabilita(id),
   ]);
-  return { edizione, mie: prenotazioni.filter((p) => p.edizione.id === id), regole, lotti };
+  const mie = prenotazioni.filter((p) => p.edizione.id === id);
+  const comprata = mie.some((p) => p.stato === 'CONFERMATA');
+  return { edizione, mie, regole, lotti: cliente && comprata ? await tracciabilita(id) : lotti };
 }
 
 /**
@@ -70,13 +79,19 @@ async function caricaEdizione(id: string): Promise<DatiEdizione> {
  */
 export function EdizioneSoci() {
   const { id = '' } = useParams();
-  const { risultato, ricarica, imposta } = useCaricamento(() => caricaEdizione(id), id);
+  const { utente } = useSessione();
+  const cliente = daCliente(utente);
+  const area = etichettaDi(PAGINE.soci, utente);
+  const { risultato, ricarica, imposta } = useCaricamento(() => caricaEdizione(id, cliente), `${id}-${cliente}`);
   const { alNuovoAvviso } = useAvvisi();
   const adesso = useAdesso(5_000);
 
   // Rilegge senza far sparire la pagina: dopo una POST e a ogni avviso in
   // diretta di questa edizione
-  const aggiorna = useCallback(() => void caricaEdizione(id).then(imposta, () => undefined), [id, imposta]);
+  const aggiorna = useCallback(
+    () => void caricaEdizione(id, cliente).then(imposta, () => undefined),
+    [id, cliente, imposta],
+  );
   useEffect(
     () =>
       alNuovoAvviso((notifica) => {
@@ -101,7 +116,7 @@ export function EdizioneSoci() {
     const giro = () => {
       const passati = Date.now() - Date.parse(daQuando);
       timer = setTimeout(() => {
-        caricaEdizione(id)
+        caricaEdizione(id, cliente)
           .then((dati) => {
             if (!finito) imposta(dati);
           })
@@ -116,7 +131,7 @@ export function EdizioneSoci() {
       finito = true;
       clearTimeout(timer);
     };
-  }, [id, idInAttesa, daQuando, imposta]);
+  }, [id, cliente, idInAttesa, daQuando, imposta]);
 
   if (risultato.stato === 'caricamento') {
     return <p className="contenitore attesa">Carico l’edizione…</p>;
@@ -125,14 +140,14 @@ export function EdizioneSoci() {
     const nonTrovata = risultato.errore.stato === 404;
     return (
       <section className="contenitore soci-mancante" aria-labelledby="edizione-titolo">
-        <title>Edizione · Area soci · GinVault</title>
+        <title>{`Edizione · ${area} · GinVault`}</title>
         <Link className="ritorno" to={PAGINE.soci.percorso}>
-          Area soci
+          {area}
         </Link>
         <h1 id="edizione-titolo">{nonTrovata ? 'Edizione non trovata' : 'L’edizione non si apre'}</h1>
         {nonTrovata ? (
           <p className="attacco">
-            L’indirizzo non corrisponde a nessuna edizione del club. Le tue edizioni sono nell’area soci.
+            L’indirizzo non corrisponde a nessuna edizione del club. Le tue edizioni sono in «{area}».
           </p>
         ) : (
           <ErroreOperazione errore={risultato.errore} onRiprova={ricarica} />
@@ -154,8 +169,14 @@ export function EdizioneSoci() {
 
   return (
     <article className={estiva(nome) ? 'soci pagina--estate' : 'soci'} aria-labelledby="edizione-titolo">
-      <title>{`${nome} · Area soci · GinVault`}</title>
-      <Vetrina edizione={edizione} nome={nome} numeri={numeri} attiva={mie.some((p) => p.stato === 'IN_ATTESA_PAGAMENTO')} />
+      <title>{`${nome} · ${area} · GinVault`}</title>
+      <Vetrina
+        edizione={edizione}
+        nome={nome}
+        numeri={numeri}
+        attiva={mie.some((p) => p.stato === 'IN_ATTESA_PAGAMENTO')}
+        area={area}
+      />
 
       <Divisore da="avorio" a="neve" variante={1} />
       {/* Con il ritiro, su schermo largo: il ritiro a sinistra, la propria prenotazione a destra */}
@@ -170,15 +191,21 @@ export function EdizioneSoci() {
               mie={mie}
               regole={regole}
               adesso={adesso}
+              cliente={cliente}
               onPrenotazione={conPrenotazione}
             />
           </div>
           {confermate.length > 0 && <Ritiro ritiro={confermate[0].ritiro} numeri={numeri} />}
         </div>
       </section>
-      <Divisore da="neve" a="avorio" variante={2} />
-      <Tracciabilita edizione={edizione} lotti={risultato.dati.lotti} />
-      <Divisore da="avorio" a="neve" variante={0} />
+      {/* Un cliente la vede quando ha una bottiglia dell'edizione: Produzione lo controlla (403 altrimenti) */}
+      {(!cliente || confermate.length > 0) && (
+        <>
+          <Divisore da="neve" a="avorio" variante={2} />
+          <Tracciabilita edizione={edizione} lotti={risultato.dati.lotti} />
+          <Divisore da="avorio" a="neve" variante={0} />
+        </>
+      )}
       <Tiratura edizione={edizione} />
     </article>
   );
@@ -186,7 +213,20 @@ export function EdizioneSoci() {
 
 // ---- in alto: l'edizione e le mie bottiglie -----------------------------------
 
-function Vetrina({ edizione, nome, numeri, attiva }: { edizione: Edizione; nome: string; numeri: number[]; attiva: boolean }) {
+function Vetrina({
+  edizione,
+  nome,
+  numeri,
+  attiva,
+  area,
+}: {
+  edizione: Edizione;
+  nome: string;
+  numeri: number[];
+  attiva: boolean;
+  /** «Area soci», o «Le tue bottiglie» per un cliente: il ritorno. */
+  area: string;
+}) {
   const [avvisoChiuso, setAvvisoChiuso] = useState(false);
   const annunciata = edizione.tiraturaAnnunciata ?? edizione.tiratura;
   const ridotta = edizione.tiratura < annunciata;
@@ -196,7 +236,7 @@ function Vetrina({ edizione, nome, numeri, attiva }: { edizione: Edizione; nome:
       <div className="contenitore vetrina__griglia">
         <div className="vetrina__testo">
           <Link className="ritorno" to={PAGINE.soci.percorso}>
-            Area soci
+            {area}
           </Link>
           {ridotta && numeri.length > 0 && !avvisoChiuso && (
             <Avviso
@@ -297,6 +337,8 @@ interface PropsPrenotazione {
   mie: Prenotazione[];
   regole: RegoleDiVendita;
   adesso: Date;
+  /** Agisce da cliente: in prelazione aspetta la vendita online. */
+  cliente: boolean;
   onPrenotazione: (prenotazione: Prenotazione) => void;
 }
 
@@ -304,10 +346,10 @@ interface PropsPrenotazione {
  * Cosa può fare il socio adesso: pagare la prenotazione in attesa, aspettare
  * l'esito, oppure prenotare. Sopra, com'è andata l'ultima prenotazione.
  */
-function LaTuaPrenotazione({ edizione, mie, regole, adesso, onPrenotazione }: PropsPrenotazione) {
+function LaTuaPrenotazione({ edizione, mie, regole, adesso, cliente, onPrenotazione }: PropsPrenotazione) {
   const attiva = mie.find((p) => p.stato === 'IN_ATTESA_PAGAMENTO');
   const ultima = mie[0];
-  const puoi = possibilita(edizione, regole, mie);
+  const puoi = possibilita(edizione, regole, mie, cliente);
 
   return (
     <>
@@ -536,7 +578,10 @@ function PagamentoInCorso({ prenotazione: p }: { prenotazione: Prenotazione }) {
 
 function NonPrenotabile({ edizione, puoi }: { edizione: Edizione; puoi: Possibilita }) {
   let testo: string;
-  if (puoi.motivo === 'LIMITE') {
+  if (puoi.motivo === 'PRELAZIONE') {
+    const fino = edizione.prelazioneFinoAl ? `Fino al ${data(edizione.prelazioneFinoAl)}` : 'Per ora';
+    testo = `${fino} l’edizione è in prelazione: la prenotano solo i soci del club. Poi si apre la vendita online, a ${euro(puoi.prezzo)} la bottiglia.`;
+  } else if (puoi.motivo === 'LIMITE') {
     testo = `Hai già prenotato ${bottiglie(puoi.giaPrenotate)}: è il massimo per persona ${
       edizione.stato === 'IN_PRELAZIONE' ? 'in prelazione' : 'nella vendita online'
     }.`;

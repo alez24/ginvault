@@ -151,14 +151,17 @@ Serve anche un **file `.env`**. Senza, **ogni** comando `docker compose` (anche
    RUOLI_SOCIO=google:mario.rossi@gmail.com
    RUOLI_ADMIN=github:mrossi,google:mario.rossi@gmail.com
    ```
-   Un utente può avere più ruoli; chi non è in nessun elenco è **CLIENTE**. I
+   Un utente può avere più ruoli, e ogni account è anche **CLIENTE** (chi non
+   è in nessun elenco è solo cliente). I
    ruoli si leggono al login: dopo una modifica riavvia il gateway
    (`docker compose up -d gateway`) e rifai il login. Con più ruoli si agisce
    con uno alla volta, il **ruolo attivo**: lo si sceglie da «Agisci come» nel
    front-end (`POST /auth/ruolo-attivo`, con il token CSRF), il gateway lo tiene
    nella sessione e accetta solo ruoli assegnati (altrimenti 403), e nel JWT per
    i servizi mette solo quello. All'accesso vale il primo tra DISTILLATORE,
-   RESP_ACQUISTI, SOCIO, ADMIN.
+   RESP_ACQUISTI, SOCIO, ADMIN, CLIENTE. Da cliente l'area soci si chiama «Le
+   tue bottiglie»: niente edizioni in prelazione, e la tracciabilità solo delle
+   edizioni di cui ha una prenotazione confermata.
 5. **Password dei database:** una per ogni `<SERVIZIO>_DB_PASSWORD` (per esempio
    `openssl rand -base64 18`). Le ricevono il container Postgres e il suo
    servizio. Postgres le legge solo quando crea il volume: con volumi creati
@@ -504,7 +507,7 @@ flowchart LR
 |---|---|---|
 | `GET /piani`, `GET /piani?edizione={id}` | DISTILLATORE, RESP_ACQUISTI, ADMIN | i piani, dal più recente (o quello di un'edizione) |
 | `GET /piani/{id}` | DISTILLATORE, RESP_ACQUISTI, ADMIN | un piano: stagione, kg previsti, disponibili e mancanti, `bottiglieProducibili` (mai oltre 600, come la tiratura), le consegne con i kg utilizzabili, l'`esitoQualita` e il motivo, i lotti integrati |
-| `GET /tracciabilita/{edizioneId}` | SOCIO, DISTILLATORE, RESP_ACQUISTI, ADMIN | per l'area soci: formulazione (id e versione), stagione, origine richiesta e i lotti della botanica con origine, kg, `esitoQualita` (`CONFORME`, `NON_CONFORME`), `usato` e `provenienza` (`CONSEGNA` o `INTEGRAZIONE`). Niente ordini né fornitori. 404 se l'edizione non ha ancora un piano |
+| `GET /tracciabilita/{edizioneId}` | SOCIO, DISTILLATORE, RESP_ACQUISTI, ADMIN; CLIENTE solo con una prenotazione confermata dell'edizione | per l'area soci: formulazione (id e versione), stagione, origine richiesta e i lotti della botanica con origine, kg, `esitoQualita` (`CONFORME`, `NON_CONFORME`), `usato` e `provenienza` (`CONSEGNA` o `INTEGRAZIONE`). Niente ordini né fornitori. 404 se l'edizione non ha ancora un piano; 403 «Tracciabilità riservata» a un cliente senza prenotazione confermata. Chi ha comprato, Produzione lo sa da `PrenotazioneConfermata` (tabella `acquisto_confermato`) |
 | `GET /piani/{id}/lotti` | DISTILLATORE, RESP_ACQUISTI, ADMIN | i lotti della botanica in magazzino (gRPC `Disponibilita`), con `stessaOrigine`, senza quelli arrivati con le consegne del piano |
 | `POST /piani/{id}/integrazioni` | DISTILLATORE, ADMIN | `{"lottoId", "kg"}`: integra un lotto proposto da Elena. 201, oppure 409 con il motivo (`ORIGINE_DIVERSA`: "origine diversa: l'edizione deve restare fedele alla sua origine"), 503 se il magazzino non risponde in 2 secondi |
 

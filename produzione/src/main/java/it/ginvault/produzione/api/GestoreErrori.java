@@ -4,6 +4,7 @@ import it.ginvault.produzione.applicazione.ErroreMagazzino;
 import it.ginvault.produzione.applicazione.MagazzinoNonDisponibile;
 import it.ginvault.produzione.applicazione.PianoNonTrovato;
 import it.ginvault.produzione.applicazione.RiservaNonRiuscita;
+import it.ginvault.produzione.applicazione.TracciabilitaRiservata;
 import it.ginvault.produzione.dominio.IntegrazioneRifiutata;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,6 +23,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * come negli altri servizi. Nessuno stack trace esce dal servizio.
  *
  *   PianoNonTrovato -> 404
+ *   TracciabilitaRiservata (un cliente senza una prenotazione confermata) -> 403
  *   id non valido (?edizione=abc), corpo non valido -> 400 (ResponseEntityExceptionHandler)
  *   IntegrazioneRifiutata (regola del piano) -> 409, con "motivo" e i dettagli
  *   RiservaNonRiuscita (regola del magazzino) -> 409, motivo RISERVA_RIFIUTATA
@@ -39,6 +41,13 @@ class GestoreErrori extends ResponseEntityExceptionHandler {
     ProblemDetail pianoNonTrovato(PianoNonTrovato errore) {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, errore.getMessage());
         problema.setTitle("Piano non trovato");
+        return problema;
+    }
+
+    @ExceptionHandler(TracciabilitaRiservata.class)
+    ProblemDetail tracciabilitaRiservata(TracciabilitaRiservata errore) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, errore.getMessage());
+        problema.setTitle("Tracciabilità riservata");
         return problema;
     }
 

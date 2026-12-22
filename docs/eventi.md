@@ -542,7 +542,8 @@ Allo stesso modo una seconda `RichiestaRimborso` ripubblica `RimborsoEseguito`.
 
 Chiave: l'id dell'edizione, come gli altri eventi di Edizioni. Notifiche lo
 usa per dire a Giulia i suoi numeri, e li ricorda per gli avvisi della
-tiratura.
+tiratura. Produzione ne tiene solo chi ha comprato quale edizione
+(`acquisto_confermato`): da CLIENTE vede la tracciabilità solo di quelle.
 
 ```json
 {

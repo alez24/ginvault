@@ -170,15 +170,29 @@ export interface Possibilita {
   libere: number;
   /** Quante ne può prenotare adesso: 0 = niente modulo, e motivo dice perché. */
   ancora: number;
-  motivo: 'ESAURITA' | 'LIMITE' | null;
+  /** PRELAZIONE: un cliente, mentre prenotano solo i soci (Edizioni risponde 409 PRELAZIONE_DEI_SOCI). */
+  motivo: 'ESAURITA' | 'LIMITE' | 'PRELAZIONE' | null;
 }
 
 export function possibilita(
   edizione: Pick<Edizione, 'id' | 'stato' | 'quote' | 'prenotate'>,
   regole: RegoleDiVendita,
   mie: Prenotazione[],
+  cliente = false,
 ): Possibilita {
   const prelazione = edizione.stato === 'IN_PRELAZIONE';
+  if (prelazione && cliente) {
+    const libere = Math.max(0, edizione.quote.ONLINE - edizione.prenotate.ONLINE);
+    return {
+      canale: 'ONLINE',
+      prezzo: regole.prezzoOnline,
+      massimo: regole.bottigliePerCliente,
+      giaPrenotate: 0,
+      libere,
+      ancora: 0,
+      motivo: 'PRELAZIONE',
+    };
+  }
   const canale: Canale = prelazione ? 'SOCI' : 'ONLINE';
   const massimo = prelazione ? regole.bottigliePerSocio : regole.bottigliePerCliente;
   const giaPrenotate = mie
