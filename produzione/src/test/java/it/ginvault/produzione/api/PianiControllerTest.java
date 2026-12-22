@@ -28,7 +28,9 @@ import it.ginvault.produzione.applicazione.Viste.EsitoIntegrazioneVista;
 import it.ginvault.produzione.applicazione.Viste.FormulazioneVista;
 import it.ginvault.produzione.applicazione.Viste.LottiDelPianoVista;
 import it.ginvault.produzione.applicazione.Viste.LottoDelPianoVista;
+import it.ginvault.produzione.applicazione.Viste.LottoTracciato;
 import it.ginvault.produzione.applicazione.Viste.PianoVista;
+import it.ginvault.produzione.applicazione.Viste.TracciabilitaVista;
 import it.ginvault.produzione.dominio.EsitoIntegrazione;
 import it.ginvault.produzione.dominio.IntegrazioneRifiutata;
 import it.ginvault.produzione.dominio.IntegrazioneRifiutata.Motivo;
@@ -51,7 +53,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * L'API dei piani: JSON, ruoli, errori. I servizi sono finti (Mockito): il
  * gRPC vero è in IntegrazioneLottiTest.
  */
-@WebMvcTest(PianiController.class)
+@WebMvcTest({PianiController.class, TracciabilitaController.class})
 @Import(SecurityConfig.class)
 class PianiControllerTest {
 
@@ -114,6 +116,42 @@ class PianiControllerTest {
     void unSocioNonVedeIPiani() throws Exception {
         mvc.perform(get("/piani").header(HttpHeaders.AUTHORIZATION, bearer("SOCIO")))
                 .andExpect(status().isForbidden());
+    }
+
+    // ---------------------------------------------------------------- tracciabilità (area soci)
+
+    @Test
+    void ilSocioVedeLaTracciabilitaConLottoOrigineEdEsito() throws Exception {
+        when(servizio.tracciabilita(EDIZIONE)).thenReturn(tracciabilita());
+
+        for (String ruolo : List.of("SOCIO", "DISTILLATORE", "RESP_ACQUISTI", "ADMIN")) {
+            mvc.perform(get("/tracciabilita/{edizione}", EDIZIONE).header(HttpHeaders.AUTHORIZATION, bearer(ruolo)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.formulazione.versione").value(2))
+                    .andExpect(jsonPath("$.stagione").value("ESTATE"))
+                    .andExpect(jsonPath("$.lotti[0].origine").value(ORIGINE))
+                    .andExpect(jsonPath("$.lotti[0].esitoQualita").value("CONFORME"))
+                    .andExpect(jsonPath("$.lotti[0].usato").value(true))
+                    .andExpect(jsonPath("$.lotti[1].provenienza").value("INTEGRAZIONE"))
+                    // niente dati degli acquisti
+                    .andExpect(jsonPath("$.lotti[0].ordineId").doesNotExist())
+                    .andExpect(jsonPath("$.kgDisponibili").doesNotExist());
+        }
+    }
+
+    @Test
+    void ilClienteNonVedeLaTracciabilita() throws Exception {
+        mvc.perform(get("/tracciabilita/{edizione}", EDIZIONE).header(HttpHeaders.AUTHORIZATION, bearer("CLIENTE")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(servizio);
+    }
+
+    @Test
+    void unEdizioneSenzaPianoNonHaTracciabilita() throws Exception {
+        when(servizio.tracciabilita(any())).thenThrow(new PianoNonTrovato("Nessun piano di produzione per l'edizione"));
+
+        mvc.perform(get("/tracciabilita/{edizione}", EDIZIONE).header(HttpHeaders.AUTHORIZATION, bearer("SOCIO")))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -237,6 +275,15 @@ class PianiControllerTest {
                 .header(HttpHeaders.AUTHORIZATION, bearer(ruolo));
     }
 
+    private static TracciabilitaVista tracciabilita() {
+        return new TracciabilitaVista(EDIZIONE, new FormulazioneVista(UUID.randomUUID(), 2), "lavanda", "ESTATE",
+                ORIGINE, List.of(
+                        new LottoTracciato(UUID.randomUUID(), ORIGINE, new BigDecimal("10.800"), "CONFORME", true,
+                                "CONSEGNA", LocalDate.of(2026, 8, 6)),
+                        new LottoTracciato(LOTTO_DEI_CAMPI, ORIGINE, new BigDecimal("1.200"), "CONFORME", true,
+                                "INTEGRAZIONE", LocalDate.of(2026, 8, 7))));
+    }
+
     private static String bearer(String ruolo) {
         return "Bearer " + GATEWAY.token(ruolo);
     }
@@ -244,9 +291,9 @@ class PianiControllerTest {
     private static PianoVista piano() {
         ConsegnaVista consegna = new ConsegnaVista(UUID.randomUUID(), UUID.randomUUID(),
                 "Alta Val Varaita (Alpi Cozie)", new BigDecimal("12.000"), new BigDecimal("10.800"),
-                new BigDecimal("10.800"), "consegna ridotta: 10,8 su 12 kg", LocalDate.of(2026, 8, 6));
+                new BigDecimal("10.800"), "CONFORME", "consegna ridotta: 10,8 su 12 kg", LocalDate.of(2026, 8, 6));
         Instant adesso = Instant.parse("2026-08-06T08:30:00Z");
-        return new PianoVista(PIANO, EDIZIONE, new FormulazioneVista(UUID.randomUUID(), 2), "lavanda",
+        return new PianoVista(PIANO, EDIZIONE, new FormulazioneVista(UUID.randomUUID(), 2), "lavanda", "ESTATE",
                 new BigDecimal("20.00"), "Alta Val Varaita (Alpi Cozie)", new BigDecimal("12.000"),
                 new BigDecimal("10.800"), new BigDecimal("1.200"), 600, 540, List.of(consegna), List.of(), adesso,
                 adesso);

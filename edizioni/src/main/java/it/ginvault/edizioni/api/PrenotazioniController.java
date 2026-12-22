@@ -57,7 +57,8 @@ public class PrenotazioniController {
     public ResponseEntity<PrenotazioneVista> prenota(@PathVariable UUID id,
                                                      @Valid @RequestBody Richieste.NuovaPrenotazione richiesta,
                                                      JwtAuthenticationToken utente) {
-        PrenotazioneVista prenotazione = servizio.prenota(id, acquirente(utente), richiesta.bottiglie());
+        PrenotazioneVista prenotazione = servizio.prenota(id, acquirente(utente), richiesta.bottiglie(),
+                Boolean.TRUE.equals(richiesta.maggiorenne()));
         URI indirizzo = ServletUriComponentsBuilder.fromCurrentContextPath()
                 .path("/prenotazioni/{id}").buildAndExpand(prenotazione.id()).toUri();
         return ResponseEntity.created(indirizzo).body(prenotazione);

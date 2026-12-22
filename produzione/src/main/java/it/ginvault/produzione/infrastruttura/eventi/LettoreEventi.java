@@ -146,7 +146,7 @@ class LettoreEventi {
     /** EdizioneCreata v1, da edizioni.eventi (solo i campi che servono al piano). */
     record EdizioneCreataV1(UUID edizioneId, FormulazioneV1 formulazione, String botanicaDiStagione,
                             BigDecimal grammiPerBottiglia, String origineBotanica, BigDecimal kgPrevisti,
-                            Integer tiratura) {
+                            Integer tiratura, String stagione) {
     }
 
     record FormulazioneV1(UUID id, Integer versione) {

@@ -65,17 +65,20 @@ public class ServizioPrenotazioni {
      *  1. l'edizione si legge con il blocco della riga: altre prenotazioni
      *     della stessa edizione aspettano la fine di questa;
      *  2. le prenotazioni che la persona ha già per l'edizione (limite per persona);
-     *  3. Edizione.prenota controlla le regole, toglie le bottiglie dalla quota
-     *     e crea la prenotazione, in attesa di pagamento;
+     *  3. Edizione.prenota controlla le regole (online anche la conferma della
+     *     maggiore età), toglie le bottiglie dalla quota e crea la prenotazione,
+     *     in attesa di pagamento;
      *  4. prenotazione ed edizione si salvano nello stesso commit.
      */
     @Transactional
-    public PrenotazioneVista prenota(UUID edizioneId, Acquirente acquirente, int bottiglie) {
+    public PrenotazioneVista prenota(UUID edizioneId, Acquirente acquirente, int bottiglie,
+                                     boolean maggioreEtaConfermata) {
         Instant adesso = orologio.instant();
         Edizione edizione = edizioni.findPerModifica(edizioneId)
                 .orElseThrow(() -> new EdizioneNonTrovata(edizioneId));
         List<Prenotazione> sueAltre = prenotazioni.findByEdizioneIdAndAcquirente(edizioneId, acquirente.id());
-        Prenotazione prenotazione = edizione.prenota(acquirente, bottiglie, sueAltre, regole, adesso);
+        Prenotazione prenotazione = edizione.prenota(acquirente, bottiglie, sueAltre, regole, adesso,
+                maggioreEtaConfermata);
         prenotazioni.save(prenotazione);
         edizioni.save(edizione);
         return PrenotazioneVista.di(prenotazione, edizione, club.ritiroPer(edizione));

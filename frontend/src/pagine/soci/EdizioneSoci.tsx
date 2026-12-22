@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router';
 
 import { CANALI, edizioni, type Canale, type Edizione } from '../../api/edizioni';
 import { ErroreApi } from '../../api/http';
+import { NOMI_ESITI, produzione, type Tracciabilita as DatiTracciabilita } from '../../api/produzione';
 import {
   carta,
   estiva,
@@ -46,11 +47,19 @@ interface DatiEdizione {
   /** Le mie prenotazioni di questa edizione, dalla più recente. */
   mie: Prenotazione[];
   regole: RegoleDiVendita;
+  /** Lotti ed esito qualità, da Produzione; null se non risponde o l'edizione non ha ancora un piano. */
+  lotti: DatiTracciabilita | null;
 }
 
 async function caricaEdizione(id: string): Promise<DatiEdizione> {
-  const [edizione, prenotazioni, regole] = await Promise.all([edizioni.trova(id), soci.prenotazioni(), soci.regole()]);
-  return { edizione, mie: prenotazioni.filter((p) => p.edizione.id === id), regole };
+  const [edizione, prenotazioni, regole, lotti] = await Promise.all([
+    edizioni.trova(id),
+    soci.prenotazioni(),
+    soci.regole(),
+    // La tracciabilità è un di più: senza Produzione la pagina si vede lo stesso
+    produzione.tracciabilita(id).catch(() => null),
+  ]);
+  return { edizione, mie: prenotazioni.filter((p) => p.edizione.id === id), regole, lotti };
 }
 
 /**
@@ -163,7 +172,7 @@ export function EdizioneSoci() {
 
       {confermate.length > 0 && <Ritiro ritiro={confermate[0].ritiro} numeri={numeri} />}
       <Divisore da="neve" a="avorio" variante={2} />
-      <Tracciabilita edizione={edizione} />
+      <Tracciabilita edizione={edizione} lotti={risultato.dati.lotti} />
       <Divisore da="avorio" a="neve" variante={0} />
       <Tiratura edizione={edizione} />
     </article>
@@ -382,6 +391,9 @@ function ModuloPrenotazione({
   onPrenotata: (prenotazione: Prenotazione) => void;
 }) {
   const [quante, setQuante] = useState(puoi.ancora);
+  /** Online chi compra conferma di avere almeno 18 anni: lo controlla anche Edizioni. */
+  const online = edizione.stato !== 'IN_PRELAZIONE';
+  const [maggiorenne, setMaggiorenne] = useState(false);
   const [inCorso, setInCorso] = useState(false);
   const [errore, setErrore] = useState<ErroreApi | null>(null);
   const scelta = Math.min(quante, puoi.ancora);
@@ -391,7 +403,7 @@ function ModuloPrenotazione({
     evento.preventDefault();
     setInCorso(true);
     setErrore(null);
-    soci.prenota(edizione.id, scelta).then(onPrenotata, (e: unknown) => {
+    soci.prenota(edizione.id, scelta, online && maggiorenne).then(onPrenotata, (e: unknown) => {
       setErrore(e instanceof ErroreApi ? e : new ErroreApi(0, 'Errore imprevisto', String(e)));
       setInCorso(false);
     });
@@ -424,9 +436,25 @@ function ModuloPrenotazione({
         Dopo hai {numero(regole.minutiPerPagare)} minuti per pagare: intanto le bottiglie sono tenute per te. Il numero di
         ogni bottiglia arriva con il pagamento.
       </p>
+      {online && (
+        <label className="conferma-eta">
+          <input
+            type="checkbox"
+            checked={maggiorenne}
+            onChange={(evento) => setMaggiorenne(evento.target.checked)}
+            aria-describedby="conferma-eta-nota"
+          />
+          <span>
+            Confermo di avere almeno 18 anni.
+            <span className="conferma-eta__nota" id="conferma-eta-nota">
+              Il gin non si vende ai minori: senza questa conferma la prenotazione online non parte.
+            </span>
+          </span>
+        </label>
+      )}
       {errore && <ErroreOperazione errore={errore} onChiudi={() => setErrore(null)} />}
       <div className="modulo__azioni">
-        <button type="submit" className="pulsante" disabled={inCorso}>
+        <button type="submit" className="pulsante" disabled={inCorso || (online && !maggiorenne)}>
           {inCorso ? 'Prenoto…' : `Prenota ${bottiglie(scelta)}`}
         </button>
       </div>
@@ -569,8 +597,15 @@ interface Tappa {
   dati: { etichetta: string; valore: string }[];
 }
 
-/** Le tappe che Edizioni conosce: la ricetta scelta dal panel e la botanica di stagione. */
-function tappeDellEdizione(edizione: Edizione): Tappa[] {
+/** "lotto 3f2a9c1e": le prime cifre dell'id, come sull'etichetta del sacco in magazzino. */
+const lotto = (lottoId: string) => `lotto ${lottoId.slice(0, 8)}`;
+
+/**
+ * Le tappe: la ricetta scelta dal panel e la botanica di stagione (da
+ * Edizioni), poi i lotti con origine ed esito del controllo qualità (da
+ * Produzione, se risponde).
+ */
+function tappeDellEdizione(edizione: Edizione, lotti: DatiTracciabilita | null): Tappa[] {
   const botanica = edizione.botanicaDiStagione;
   const annunciati = edizione.botanicaAnnunciataKg ?? edizione.botanicaDisponibileKg;
   const annunciata = edizione.tiraturaAnnunciata ?? edizione.tiratura;
@@ -582,6 +617,7 @@ function tappeDellEdizione(edizione: Edizione): Tappa[] {
       quando: edizione.creataIl,
       testo: `Il distillatore ha annunciato l’edizione con la versione ${edizione.formulazione.versione} della ricetta, quella scelta dal panel d’assaggio. Per ${numero(annunciata)} bottiglie servivano ${numero(annunciati)} kg di ${botanica}.`,
       dati: [
+        { etichetta: 'Formulazione', valore: `n. ${edizione.formulazione.id.slice(0, 8)}` },
         { etichetta: 'Versione della ricetta', valore: String(edizione.formulazione.versione) },
         { etichetta: `${maiuscola(botanica)} per bottiglia`, valore: `${numero(edizione.grammiPerBottiglia)} g` },
       ],
@@ -597,19 +633,47 @@ function tappeDellEdizione(edizione: Edizione): Tappa[] {
         { etichetta: 'Disponibili', valore: `${numero(edizione.botanicaDisponibileKg)} kg su ${numero(annunciati)} previsti` },
       ],
     },
+    ...(lotti && lotti.lotti.length > 0 ? [tappaDeiLotti(lotti)] : []),
   ];
 }
 
+/** Ogni lotto arrivato per l'edizione: origine, kg, esito del controllo qualità, se è nelle bottiglie. */
+function tappaDeiLotti(tracciabilita: DatiTracciabilita): Tappa {
+  const usati = tracciabilita.lotti.filter((l) => l.usato);
+  const scartati = tracciabilita.lotti.length - usati.length;
+  const primo = tracciabilita.lotti.map((l) => l.il).sort()[0];
+  return {
+    chiave: 'lotti',
+    titolo: usati.length === 1 ? 'Il lotto' : 'I lotti',
+    quando: primo,
+    testo:
+      `Nella tua bottiglia c’è la ${tracciabilita.botanica} di ${usati.length === 1 ? 'un lotto' : `${numero(usati.length)} lotti`}, ` +
+      `tutti da ${tracciabilita.origineRichiesta} e conformi al controllo qualità del magazzino.` +
+      (scartati > 0
+        ? ` ${scartati === 1 ? 'Un lotto è stato scartato' : `${numero(scartati)} lotti sono stati scartati`}: non entra nell’edizione.`
+        : ''),
+    dati: tracciabilita.lotti.map((l) => ({
+      etichetta: maiuscola(lotto(l.lottoId)),
+      valore:
+        `${l.origine} · ${numero(l.kg)} kg · ` +
+        (l.esitoQualita ? NOMI_ESITI[l.esitoQualita] : 'esito non registrato') +
+        (l.provenienza === 'INTEGRAZIONE' ? ' · dal magazzino' : '') +
+        (l.usato ? '' : ' · non usato'),
+    })),
+  };
+}
+
 /** Dalla ricetta alla bottiglia: le tappe una dopo l'altra, lungo un sentiero. */
-function Tracciabilita({ edizione }: { edizione: Edizione }) {
-  const tappe = tappeDellEdizione(edizione);
+function Tracciabilita({ edizione, lotti }: { edizione: Edizione; lotti: DatiTracciabilita | null }) {
+  const tappe = tappeDellEdizione(edizione, lotti);
   return (
     <section className="tracciabilita" aria-labelledby="tracciabilita-titolo">
       <div className="contenitore">
         <Appare className="tracciabilita__testa">
           <h2 id="tracciabilita-titolo">Dalla ricetta alla tua bottiglia</h2>
           <p className="attacco">
-            Ogni passaggio, come lo ha registrato la distilleria: la ricetta e la {edizione.botanicaDiStagione} di stagione.
+            Ogni passaggio, come lo ha registrato la distilleria: la ricetta, la {edizione.botanicaDiStagione} di stagione
+            {lotti && lotti.lotti.length > 0 ? ' e i lotti che l’hanno portata, con l’esito del controllo qualità.' : '.'}
           </p>
         </Appare>
         <ol className="tappe">

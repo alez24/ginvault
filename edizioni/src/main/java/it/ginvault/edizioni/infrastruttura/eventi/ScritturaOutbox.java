@@ -67,7 +67,8 @@ public class ScritturaOutbox {
         EdizioneCreataV1 payload = new EdizioneCreataV1(evento.edizioneId(),
                 new FormulazioneV1(evento.formulazione().id(), evento.formulazione().versione()),
                 evento.botanicaDiStagione(), evento.grammiPerBottiglia(), evento.origineBotanica(),
-                evento.kgPrevisti(), evento.tiratura(), evento.quote());
+                evento.kgPrevisti(), evento.tiratura(), evento.quote(), evento.stagione().name());
+        // "stagione" è un campo in più, facoltativo per chi legge: la versione resta la 1
         scrivi("EdizioneCreata", 1, evento.edizioneId(), evento.occorsoIl(), payload);
     }
 
@@ -153,7 +154,7 @@ public class ScritturaOutbox {
      */
     record EdizioneCreataV1(UUID edizioneId, FormulazioneV1 formulazione, String botanicaDiStagione,
                             BigDecimal grammiPerBottiglia, String origineBotanica, BigDecimal kgPrevisti,
-                            int tiratura, Map<Canale, Integer> quote) {
+                            int tiratura, Map<Canale, Integer> quote, String stagione) {
     }
 
     record FormulazioneV1(UUID id, int versione) {

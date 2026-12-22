@@ -21,6 +21,7 @@ import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -120,6 +121,15 @@ public class Edizione {
 
     @Column(name = "botanica_di_stagione", nullable = false, length = 50)
     private String botanicaDiStagione;
+
+    /**
+     * Scelta alla creazione. Nel database la colonna diventa NOT NULL con la
+     * migrazione (migrazioni/stagione-edizioni.sql), dopo aver riempito le
+     * edizioni che c'erano già.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stagione", length = 10)
+    private Stagione stagione;
 
     @Column(name = "grammi_per_bottiglia", nullable = false, precision = 7, scale = 2)
     private BigDecimal grammiPerBottiglia;
@@ -222,10 +232,11 @@ public class Edizione {
      * @param origineBotanica   da dove deve venire la botanica di stagione
      * @param quote             bottiglie per canale: la somma deve essere uguale alla tiratura
      * @param durataPrelazione  quanto dura la prelazione dei soci (la decide il Club)
+     * @param stagione          la stagione scelta dal distillatore; null = quella dell'annuncio
      */
     public static Edizione nuova(FormulazioneInCatalogo formulazione, int versioneRichiesta,
                                  BigDecimal botanicaDisponibileKg, String origineBotanica,
-                                 Map<Canale, Integer> quote, Duration durataPrelazione) {
+                                 Map<Canale, Integer> quote, Duration durataPrelazione, Stagione stagione) {
         RiferimentoFormulazione riferimento = formulazione.riferimentoPer(versioneRichiesta);
         String botanica = formulazione.botanicaDiStagione().trim().toLowerCase(Locale.ROOT);
         BigDecimal grammi = formulazione.grammiPerBottiglia().setScale(2, RoundingMode.HALF_UP);
@@ -238,9 +249,18 @@ public class Edizione {
         }
         Edizione edizione = new Edizione(riferimento, botanica, grammi, kg, origine, tiratura, bottiglie,
                 durataPrelazione);
+        edizione.stagione = stagione != null ? stagione : Stagione.di(edizione.creataIl);
         edizione.eventi.add(new EdizioneCreata(edizione.id, riferimento, botanica, grammi, origine, kg,
-                tiratura.bottiglie(), edizione.bottigliePerCanale(), edizione.creataIl));
+                tiratura.bottiglie(), edizione.bottigliePerCanale(), edizione.stagione, edizione.creataIl));
         return edizione;
+    }
+
+    /** Come sopra, con la stagione dell'annuncio. */
+    public static Edizione nuova(FormulazioneInCatalogo formulazione, int versioneRichiesta,
+                                 BigDecimal botanicaDisponibileKg, String origineBotanica,
+                                 Map<Canale, Integer> quote, Duration durataPrelazione) {
+        return nuova(formulazione, versioneRichiesta, botanicaDisponibileKg, origineBotanica, quote,
+                durataPrelazione, null);
     }
 
     // ---------------------------------------------------------------- comportamento
@@ -364,7 +384,7 @@ public class Edizione {
      * @throws EdizioneNonValida        meno di una bottiglia (-> 422)
      */
     public Prenotazione prenota(Acquirente acquirente, int bottiglie, List<Prenotazione> sueAltre,
-                                RegoleDiVendita regole, Instant adesso) {
+                                RegoleDiVendita regole, Instant adesso, boolean maggioreEtaConfermata) {
         if (bottiglie < 1) {
             throw new EdizioneNonValida("Si prenota almeno una bottiglia");
         }
@@ -375,6 +395,12 @@ public class Edizione {
                             + " solo i soci del club. Dopo si apre la vendita online.");
         }
         Canale canale = prelazione ? Canale.SOCI : Canale.ONLINE;
+        // L'acquisto online richiede la conferma della maggiore età; in prelazione
+        // compra solo chi è socio, e il club i soci li conosce
+        if (canale == Canale.ONLINE && !maggioreEtaConfermata) {
+            throw new PrenotazioneNonPossibile(PrenotazioneNonPossibile.Motivo.MAGGIORE_ETA_NON_CONFERMATA,
+                    "Per comprare online devi confermare di avere almeno 18 anni.");
+        }
         int massimo = prelazione ? regole.bottigliePerSocio() : regole.bottigliePerCliente();
         int giàPrenotate = sueAltre.stream()
                 .filter(altra -> altra.edizioneId().equals(id) && altra.canale() == canale && altra.occupaBottiglie())
@@ -386,8 +412,18 @@ public class Edizione {
         }
         occupa(canale, bottiglie);
         BigDecimal prezzo = prelazione ? regole.prezzoSoci() : regole.prezzoOnline();
-        return Prenotazione.nuova(id, acquirente.id(), canale, bottiglie, prezzo, adesso,
+        Prenotazione prenotazione = Prenotazione.nuova(id, acquirente.id(), canale, bottiglie, prezzo, adesso,
                 adesso.plus(regole.tempoPerPagare()));
+        if (maggioreEtaConfermata) {
+            prenotazione.registraMaggioreEta(adesso);
+        }
+        return prenotazione;
+    }
+
+    /** Senza la conferma della maggiore età: basta in prelazione, non online. */
+    public Prenotazione prenota(Acquirente acquirente, int bottiglie, List<Prenotazione> sueAltre,
+                                RegoleDiVendita regole, Instant adesso) {
+        return prenota(acquirente, bottiglie, sueAltre, regole, adesso, false);
     }
 
     /**
@@ -558,6 +594,11 @@ public class Edizione {
 
     public String botanicaDiStagione() {
         return botanicaDiStagione;
+    }
+
+    /** La stagione scelta; per una riga non ancora migrata, quella dell'annuncio. */
+    public Stagione stagione() {
+        return stagione != null ? stagione : Stagione.di(creataIl);
     }
 
     public BigDecimal grammiPerBottiglia() {

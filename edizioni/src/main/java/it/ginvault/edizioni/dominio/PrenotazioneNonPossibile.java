@@ -11,7 +11,9 @@ public class PrenotazioneNonPossibile extends RuntimeException {
         /** L'edizione è in prelazione e chi prenota non è socio. */
         PRELAZIONE_DEI_SOCI,
         /** Con questa prenotazione la persona supererebbe il massimo di bottiglie per edizione. */
-        LIMITE_PER_PERSONA
+        LIMITE_PER_PERSONA,
+        /** Online chi compra deve confermare di avere almeno 18 anni (l'alcol non si vende ai minori). */
+        MAGGIORE_ETA_NON_CONFERMATA
     }
 
     private final Motivo motivo;

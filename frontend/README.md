@@ -264,7 +264,7 @@ Pagine per il ruolo SOCIO, con i dati veri di Edizioni e gli avvisi di Notifiche
 | Pagina | Cosa si vede |
 |---|---|
 | `/soci` | gli avvisi del club non letti (in diretta), le prenotazioni con stato, scadenza e numeri delle bottiglie, le edizioni che si possono ancora prenotare, le regole del club (dalle regole di vendita di Edizioni) |
-| `/soci/edizioni/{id}` | l'edizione vista dal socio: prenota, paga con una carta di prova, aspetta l'esito; poi le bottiglie numerate con il cartellino, il ritiro, la tracciabilità (ricetta e botanica) e la tiratura con le quote che calano |
+| `/soci/edizioni/{id}` | l'edizione vista dal socio: prenota, paga con una carta di prova, aspetta l'esito; poi le bottiglie numerate con il cartellino, il ritiro, la tracciabilità (ricetta, botanica e lotti con l'esito del controllo qualità, da Produzione) e la tiratura; online chiede la conferma della maggiore età con le quote che calano |
 
 - **Prenotare.** In prelazione dalla quota dei soci, al massimo 2 bottiglie a
   45 €; dopo dalla quota online, al massimo 6 a 52 €. La regola è la stessa di

@@ -45,6 +45,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -190,6 +192,7 @@ class ProduzioneIntegrazioneTest {
                 .andExpect(jsonPath("$[0].botanica").value("lavanda"))
                 .andExpect(jsonPath("$[0].origineRichiesta").value(ORIGINE))
                 .andExpect(jsonPath("$[0].kgDisponibili").value(12.0))
+                .andExpect(jsonPath("$[0].stagione").value("ESTATE"))
                 .andExpect(jsonPath("$[0].bottiglieProducibili").value(600)));
 
         UUID ordine = UUID.randomUUID();
@@ -200,7 +203,18 @@ class ProduzioneIntegrazioneTest {
                 .andExpect(jsonPath("$[0].kgDisponibili").value(10.8))
                 .andExpect(jsonPath("$[0].bottiglieProducibili").value(540))
                 .andExpect(jsonPath("$[0].consegne[0].ordineId").value(ordine.toString()))
+                .andExpect(jsonPath("$[0].consegne[0].esitoQualita").value("CONFORME"))
                 .andExpect(jsonPath("$[0].consegne[0].motivo").value("consegna ridotta: 10,8 su 12 kg")));
+
+        // L'area soci: lotto, origine ed esito, senza i dati degli acquisti
+        mvc.perform(get("/tracciabilita/{edizione}", edizione)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + GATEWAY.token("SOCIO")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lotti[0].origine").value(ORIGINE))
+                .andExpect(jsonPath("$.lotti[0].esitoQualita").value("CONFORME"))
+                .andExpect(jsonPath("$.lotti[0].kg").value(10.8))
+                .andExpect(jsonPath("$.lotti[0].usato").value(true))
+                .andExpect(jsonPath("$.lotti[0].ordineId").doesNotExist());
 
         ConsumerRecord<String, String> messaggio = leggi(PRODUZIONE,
                 letto -> letto.value().contains(edizione.toString())).getFirst();
@@ -242,6 +256,34 @@ class ProduzioneIntegrazioneTest {
         assertThat(jdbc.queryForObject("select count(*) from evento_elaborato where event_id = ?", Integer.class,
                 eventId)).isEqualTo(1);
         assertThat(righeDiOutbox(edizione)).isEqualTo(1);
+    }
+
+    @Test
+    void laMigrazioneRiempieStagioneEdEsitoDeiPianiDiPrima() throws Exception {
+        UUID edizione = UUID.randomUUID();
+        manda(EDIZIONI, edizione.toString(), edizioneCreata(UUID.randomUUID(), edizione));
+        await().atMost(ENTRO).until(() -> jdbc.queryForObject(
+                "select count(*) from piano_di_produzione where edizione_id = ?", Integer.class, edizione) == 1);
+        manda(MAGAZZINO, "lavanda", consegnaRegistrata(UUID.randomUUID(), edizione, UUID.randomUUID(), ORIGINE, "10.8"));
+        await().atMost(ENTRO).until(() -> jdbc.queryForObject("select count(*) from piano_consegna c"
+                + " join piano_di_produzione p on p.id = c.piano_id where p.edizione_id = ?", Integer.class, edizione) == 1);
+
+        // Come erano le righe prima di dicembre 2026: niente stagione, niente esito
+        jdbc.execute("alter table piano_di_produzione alter column stagione drop not null");
+        jdbc.update("update piano_di_produzione set stagione = null, creato_il = '2026-11-06T22:24:30Z'"
+                + " where edizione_id = ?", edizione);
+        jdbc.update("update piano_consegna set esito_qualita = null where piano_id ="
+                + " (select id from piano_di_produzione where edizione_id = ?)", edizione);
+
+        for (int volta = 0; volta < 2; volta++) {   // si può ripetere
+            new ResourceDatabasePopulator(new ClassPathResource("migrazioni/produzione.sql"))
+                    .execute(jdbc.getDataSource());
+        }
+
+        assertThat(jdbc.queryForObject("select stagione from piano_di_produzione where edizione_id = ?",
+                String.class, edizione)).isEqualTo("AUTUNNO");
+        assertThat(jdbc.queryForObject("select c.esito_qualita from piano_consegna c join piano_di_produzione p"
+                + " on p.id = c.piano_id where p.edizione_id = ?", String.class, edizione)).isEqualTo("CONFORME");
     }
 
     @Test
@@ -377,6 +419,7 @@ class ProduzioneIntegrazioneTest {
         payload.put("kgPrevisti", new BigDecimal("12.000"));
         payload.put("tiratura", 600);
         payload.put("quote", Map.of("SOCI", 200, "BAR", 200, "ONLINE", 200));
+        payload.put("stagione", "ESTATE");
         return busta(eventId, "EdizioneCreata", payload);
     }
 

@@ -105,8 +105,8 @@ club**: nel menu compare **Area soci**, e le pagine del distillatore spariscono.
 
 Come al passo 2 della [demo di Elena](demo-storia-elena.md#2-marco-crea-ledizione-12-kg--600-bottiglie):
 una formulazione nuova con la lavanda, **Scegli questa versione**, poi
-**Crea l'edizione** con **12** kg, origine `Alta Val Varaita (Alpi Cozie)` e le
-quote **300 / 150 / 150**.
+**Crea l'edizione** con stagione **Estate**, **12** kg, origine
+`Alta Val Varaita (Alpi Cozie)` e le quote **300 / 150 / 150**.
 
 Atteso:
 
@@ -216,7 +216,9 @@ Atteso, nella scheda di Giulia e senza ricaricare:
   tue**»: il raccolto ha dato 10,8 kg invece di 12, e le bottiglie in meno
   escono dalla vendita online;
 - «Le tue bottiglie: n. 112 e 113 di 540»;
-- la tracciabilità: «10,8 kg su 12 previsti»;
+- la tracciabilità: «10,8 kg su 12 previsti» e, con la tappa **Il lotto**, il
+  lotto di Elena con origine, kg ed esito «conforme al controllo qualità» (da
+  Produzione, `GET /api/produzione/tracciabilita/{edizione}`);
 - le quote che calano, 600 → 540: ONLINE da 150 a 90, SOCI resta 300;
 - in **Area soci** l'avviso «La tiratura scende a 540 bottiglie» — «L'edizione
   con lavanda passa da 600 a 540 bottiglie (consegna ridotta: 10,8 su 12 kg).
@@ -282,6 +284,7 @@ scadenza, Edizioni chiede il rimborso a Pagamenti (lo provano
 | Edizione appena annunciata | in prelazione per 7 giorni; regole: 2 bottiglie per socio a 45 €, 15 minuti per pagare |
 | Prenotazione di 2 bottiglie in prelazione | 201, da pagare, quota SOCI, 90,00 € |
 | Una terza bottiglia | il modulo non la offre; l'API risponde 409 `LIMITE_PER_PERSONA` |
+| Prenotazione online (dopo la prelazione) | il modulo chiede «Confermo di avere almeno 18 anni» e senza la spunta non parte; l'API senza `"maggiorenne": true` risponde 409 `MAGGIORE_ETA_NON_CONFERMATA` |
 | Pagamento con una carta fuori dal menu | 400, con `metodiAccettati` |
 | Pagamento con la carta rifiutata | 202, poi annullata (`PAGAMENTO_RIFIUTATO`), bottiglie libere, avviso |
 | Pagamento con la Visa di prova | 202, poi confermata con 112 e 113 (dopo le 111 dell'antefatto), avviso |

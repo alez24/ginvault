@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import it.ginvault.edizioni.dominio.Canale;
+import it.ginvault.edizioni.dominio.Stagione;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
@@ -32,9 +33,11 @@ public final class Richieste {
      * {"formulazione": {"id": "7f1d...", "versione": 2},
      *  "botanicaDisponibileKg": 12,
      *  "origineBotanica": "Alta Val Varaita (Alpi Cozie)",
+     *  "stagione": "ESTATE",
      *  "quote": {"SOCI": 300, "BAR": 150, "ONLINE": 150}}
      * </pre>
-     * Un canale sconosciuto nelle quote (es. "NEGOZIO") -> 400, JSON non leggibile.
+     * Un canale sconosciuto nelle quote (es. "NEGOZIO") o una stagione che non
+     * c'è (es. "MONSONE") -> 400, JSON non leggibile.
      */
     public record NuovaEdizione(
             @NotNull(message = "serve la formulazione (id e versione)")
@@ -47,6 +50,8 @@ public final class Richieste {
             @NotBlank(message = "serve l'origine della botanica di stagione")
             @Size(max = 100, message = "al massimo 100 caratteri")
             String origineBotanica,
+            @NotNull(message = "serve la stagione dell'edizione (PRIMAVERA, ESTATE, AUTUNNO o INVERNO)")
+            Stagione stagione,
             @NotEmpty(message = "servono le quote per canale (SOCI, BAR, ONLINE)")
             Map<Canale, @NotNull(message = "la quota è obbligatoria")
                         @PositiveOrZero(message = "la quota non può essere negativa") Integer> quote) {
@@ -64,11 +69,14 @@ public final class Richieste {
      * POST /edizioni/{id}/prenotazioni, ad esempio {"bottiglie": 2}. Il canale
      * non si sceglie: SOCI in prelazione, ONLINE dopo (lo decide l'edizione).
      * Il massimo per persona è una regola di vendita: oltre -> 409, non 400.
+     * Online serve anche {"maggiorenne": true}: chi compra conferma di avere
+     * almeno 18 anni, altrimenti 409 MAGGIORE_ETA_NON_CONFERMATA.
      */
     public record NuovaPrenotazione(
             @NotNull(message = "il numero di bottiglie è obbligatorio")
             @Positive(message = "si prenota almeno una bottiglia")
-            Integer bottiglie) {
+            Integer bottiglie,
+            Boolean maggiorenne) {
     }
 
     /**

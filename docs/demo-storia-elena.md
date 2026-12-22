@@ -103,6 +103,8 @@ Distillatore**. I servizi ricevono solo il ruolo scelto.
    **Registra la formulazione**.
 2. Sulla versione 1: **Scegli questa versione** → **Sì, scegli questa**.
 3. Nel modulo **Crea l'edizione**:
+   - **Stagione dell'edizione** `Estate` (propone quella di oggi; sotto si
+     legge il nome sull'etichetta, «Edizione d'estate 2026»);
    - **Kg di lavanda disponibili** `12` (l'anteprima dice 600 bottiglie:
      12 000 g / 20 g);
    - **Origine della lavanda** `Alta Val Varaita (Alpi Cozie)`;
@@ -401,7 +403,7 @@ const f = await api('POST', '/api/ricette/formulazioni', { nome: `Gin alla lavan
   dosi: [{ botanica: 'ginepro', grammiPerBottiglia: 25 }, { botanica: 'lavanda', grammiPerBottiglia: 20 }, { botanica: 'coriandolo', grammiPerBottiglia: 5 }] });
 await api('POST', `/api/ricette/formulazioni/${f.id}/scelta`, { versione: 1 });
 const e = await api('POST', '/api/edizioni/edizioni', { formulazione: { id: f.id, versione: 1 },
-  botanicaDisponibileKg: 12, origineBotanica: ORIGINE, quote: { SOCI: 300, BAR: 150, ONLINE: 150 } });
+  botanicaDisponibileKg: 12, origineBotanica: ORIGINE, stagione: 'ESTATE', quote: { SOCI: 300, BAR: 150, ONLINE: 150 } });
 
 // Il piano arriva con EdizioneCreata (un secondo dopo): 12 kg previsti e disponibili, 600 bottiglie
 const [piano] = await api('GET', `/api/produzione/piani?edizione=${e.id}`);

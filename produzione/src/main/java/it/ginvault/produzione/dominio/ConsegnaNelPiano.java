@@ -34,6 +34,14 @@ public class ConsegnaNelPiano {
     @Column(name = "kg_utilizzabili", nullable = false, precision = 8, scale = 3)
     private BigDecimal kgUtilizzabili;
 
+    /**
+     * L'esito del controllo qualità del magazzino: CONFORME o NON_CONFORME. Si
+     * registra da dicembre 2026; per le consegne di prima lo ricava la migrazione
+     * dal motivo, e resta null se il motivo non lo dice (origine diversa).
+     */
+    @Column(name = "esito_qualita", length = 20)
+    private String esitoQualita;
+
     /** Es. "consegna ridotta: 10,8 kg su 12". */
     @Column(name = "motivo", nullable = false, length = 300)
     private String motivo;
@@ -46,13 +54,14 @@ public class ConsegnaNelPiano {
     }
 
     ConsegnaNelPiano(UUID ordineId, UUID lottoId, String origine, BigDecimal kgOrdinati, BigDecimal kgArrivati,
-                     BigDecimal kgUtilizzabili, String motivo, LocalDate consegnataIl) {
+                     BigDecimal kgUtilizzabili, String esitoQualita, String motivo, LocalDate consegnataIl) {
         this.ordineId = ordineId;
         this.lottoId = lottoId;
         this.origine = origine;
         this.kgOrdinati = kgOrdinati;
         this.kgArrivati = kgArrivati;
         this.kgUtilizzabili = kgUtilizzabili;
+        this.esitoQualita = esitoQualita;
         this.motivo = motivo;
         this.consegnataIl = consegnataIl;
     }
@@ -79,6 +88,10 @@ public class ConsegnaNelPiano {
 
     public BigDecimal kgUtilizzabili() {
         return kgUtilizzabili;
+    }
+
+    public String esitoQualita() {
+        return esitoQualita;
     }
 
     public String motivo() {

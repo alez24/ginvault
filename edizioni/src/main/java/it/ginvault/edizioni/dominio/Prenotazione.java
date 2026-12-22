@@ -98,6 +98,10 @@ public class Prenotazione {
     @Column(name = "stato", nullable = false, length = 25)
     private StatoPrenotazione stato;
 
+    /** Online: quando chi compra ha confermato di avere almeno 18 anni (POST con "maggiorenne": true). */
+    @Column(name = "maggiore_eta_confermata_il")
+    private Instant maggioreEtaConfermataIl;
+
     @Column(name = "prenotata_il", nullable = false, updatable = false)
     private Instant prenotataIl;
 
@@ -179,6 +183,16 @@ public class Prenotazione {
         this.stato = StatoPrenotazione.IN_ATTESA_PAGAMENTO;
         this.prenotataIl = prenotataIl;
         this.scadeIl = scadeIl;
+    }
+
+    /** Solo per Edizione.prenota(): chi compra ha confermato di avere almeno 18 anni. */
+    void registraMaggioreEta(Instant adesso) {
+        this.maggioreEtaConfermataIl = adesso;
+    }
+
+    /** Quando chi ha prenotato ha confermato la maggiore età; null in prelazione, dove non serve. */
+    public Instant maggioreEtaConfermataIl() {
+        return maggioreEtaConfermataIl;
     }
 
     /** Solo per Edizione.prenota(), dopo i controlli: la prenotazione nasce in attesa di pagamento. */

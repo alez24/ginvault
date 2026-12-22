@@ -33,6 +33,16 @@ spring:
       # Elenco delle edizioni: le quote si caricano a blocchi di 50 edizioni
       # invece che con una query per edizione (il problema "N+1").
       hibernate.default_batch_fetch_size: 50
+    # Gli script di spring.sql.init partono DOPO che Hibernate ha aggiornato lo schema
+    defer-datasource-initialization: true
+
+  # Migrazioni dei DATI (lo schema lo aggiorna Hibernate): script che si possono
+  # ripetere, eseguiti a ogni avvio. Oggi uno: la stagione delle edizioni nate
+  # prima che si scegliesse (migrazioni/stagione-edizioni.sql).
+  sql:
+    init:
+      mode: always
+      data-locations: classpath:migrazioni/stagione-edizioni.sql
 
   # Kafka:
   #  - PUBBLICARE: EdizioneCreata, TiraturaRidotta, TiraturaAumentata,

@@ -6,7 +6,7 @@
  */
 import { type Canale, type Edizione } from './edizioni';
 import { api } from './http';
-import { edizioneDellaStagione } from '../utilita/numeri';
+import { edizioneDellaStagione, type Stagione } from '../utilita/numeri';
 
 /** Gli stati di una prenotazione (StatoPrenotazione di Edizioni). */
 export type StatoPrenotazione = 'IN_ATTESA_PAGAMENTO' | 'CONFERMATA' | 'ANNULLATA';
@@ -39,6 +39,7 @@ export interface Prenotazione {
   edizione: {
     id: string;
     botanicaDiStagione: string;
+    stagione: Stagione;
     origineBotanica: string | null;
     tiratura: number;
     creataIl: string;
@@ -81,8 +82,9 @@ export const soci = {
   /** Le mie prenotazioni, dalla più recente. */
   prenotazioni: () => api<Prenotazione[]>('GET', `${BASE}/prenotazioni`),
   prenotazione: (prenotazioneId: string) => api<Prenotazione>('GET', `${BASE}/prenotazioni/${id(prenotazioneId)}`),
-  prenota: (edizioneId: string, bottiglie: number) =>
-    api<Prenotazione>('POST', `${BASE}/edizioni/${id(edizioneId)}/prenotazioni`, { bottiglie }),
+  /** Online serve maggiorenne: true (chi compra conferma di avere almeno 18 anni); in prelazione no. */
+  prenota: (edizioneId: string, bottiglie: number, maggiorenne = false) =>
+    api<Prenotazione>('POST', `${BASE}/edizioni/${id(edizioneId)}/prenotazioni`, { bottiglie, maggiorenne }),
   /** 202: il pagamento è partito, l'esito si legge rileggendo la prenotazione. */
   paga: (prenotazioneId: string, metodo: string) =>
     api<Prenotazione>('POST', `${BASE}/prenotazioni/${id(prenotazioneId)}/pagamento`, { metodo }),
@@ -91,9 +93,9 @@ export const soci = {
 /** Il percorso della pagina di un'edizione nell'area soci. */
 export const percorsoEdizioneSoci = (edizioneId: string) => `/soci/edizioni/${encodeURIComponent(edizioneId)}`;
 
-/** "Edizione d’estate 2026": il nome sull'etichetta, dalla stagione dell'annuncio. */
-export function nomeEdizione(edizione: { creataIl: string }): string {
-  return edizioneDellaStagione(edizione.creataIl);
+/** "Edizione d’estate 2026": il nome sull'etichetta, dalla stagione scelta e dall'anno dell'annuncio. */
+export function nomeEdizione(edizione: { creataIl: string; stagione?: Stagione | null }): string {
+  return edizioneDellaStagione(edizione.creataIl, edizione.stagione);
 }
 
 /** La lavanda è il colore della sola edizione d'estate. */

@@ -479,7 +479,7 @@ class SagaPagamentoTest {
 
     /** Un socio nuovo prenota con il servizio, senza HTTP: per preparare i dati. */
     private UUID prenotaConIlServizio(UUID edizione, int bottiglie) {
-        return prenotazioni.prenota(edizione, new Acquirente(persona("github"), true), bottiglie).id();
+        return prenotazioni.prenota(edizione, new Acquirente(persona("github"), true), bottiglie, true).id();
     }
 
     /** Un "sub" nuovo per ogni persona: i test non si mescolano le prenotazioni. */
@@ -489,7 +489,7 @@ class SagaPagamentoTest {
 
     private UUID prenota(String socio, UUID edizione, int bottiglie) throws Exception {
         String risposta = mvc.perform(come(socio, "SOCIO", post("/edizioni/{id}/prenotazioni", edizione)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"bottiglie\": " + bottiglie + "}")))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"bottiglie\": " + bottiglie + ", \"maggiorenne\": true}")))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return UUID.fromString(JsonPath.read(risposta, "$.id"));

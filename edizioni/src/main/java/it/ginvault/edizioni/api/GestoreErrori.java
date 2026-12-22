@@ -37,7 +37,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  *   FormulazioneGiaUsata             -> 409 (una formulazione usata non si riusa)
  *   TiraturaNonRiducibile            -> 409 (toccherebbe SOCI o le prenotate, con la spiegazione)
  *   QuotaEsaurita                    -> 409 (bottiglie libere insufficienti nel canale), motivo QUOTA_ESAURITA
- *   PrenotazioneNonPossibile         -> 409, motivo PRELAZIONE_DEI_SOCI o LIMITE_PER_PERSONA
+ *   PrenotazioneNonPossibile         -> 409, motivo PRELAZIONE_DEI_SOCI, LIMITE_PER_PERSONA
+ *                                       o MAGGIORE_ETA_NON_CONFERMATA
  *   PagamentoNonPossibile            -> 409, motivo PAGAMENTO_GIA_RICHIESTO, PRENOTAZIONE_SCADUTA
  *                                       o PRENOTAZIONE_CHIUSA
  *   modifica concorrente (blocco ottim.)-> 409

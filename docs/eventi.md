@@ -142,7 +142,8 @@ nella stessa transazione dell'edizione. Produzione ne fa un piano di produzione.
     "origineBotanica": "Alta Val Varaita (Alpi Cozie)",
     "kgPrevisti": 12.000,
     "tiratura": 600,
-    "quote": { "SOCI": 300, "BAR": 150, "ONLINE": 150 }
+    "quote": { "SOCI": 300, "BAR": 150, "ONLINE": 150 },
+    "stagione": "ESTATE"
   }
 }
 ```
@@ -155,6 +156,7 @@ nella stessa transazione dell'edizione. Produzione ne fa un piano di produzione.
 | `origineBotanica` | da dove deve venire la botanica: un lotto di un'altra origine non conta per l'edizione |
 | `kgPrevisti` | i kg con cui è stata calcolata la tiratura |
 | `tiratura`, `quote` | le bottiglie e la loro divisione per canale |
+| `stagione` | `PRIMAVERA`, `ESTATE`, `AUTUNNO` o `INVERNO`, scelta da Marco: dà il nome all'edizione («Edizione d'estate 2026»). Campo aggiunto a dicembre 2026, facoltativo per chi legge: la versione resta la 1. Produzione lo copia nel piano; un messaggio di prima, senza il campo, prende la stagione meteorologica del giorno |
 
 ### `ResaRicalcolata` v1 (produzione.eventi)
 

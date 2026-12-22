@@ -1,5 +1,6 @@
 /* Edizioni: tiratura, quote e ricalcolo (dal gateway: /api/edizioni/edizioni). */
 import { api } from './http';
+import type { Stagione } from '../utilita/numeri';
 
 export type Canale = 'SOCI' | 'BAR' | 'ONLINE';
 
@@ -23,6 +24,8 @@ export interface Edizione {
   id: string;
   formulazione: { id: string; versione: number };
   botanicaDiStagione: string;
+  /** Scelta alla creazione: dà il nome all'edizione. */
+  stagione: Stagione;
   grammiPerBottiglia: number;
   botanicaDisponibileKg: number;
   /** Da dove deve venire la botanica di stagione; null per le edizioni create prima del campo. */
@@ -45,6 +48,7 @@ export interface NuovaEdizione {
   formulazione: { id: string; versione: number };
   botanicaDisponibileKg: number;
   origineBotanica: string;
+  stagione: Stagione;
   quote: Record<Canale, number>;
 }
 

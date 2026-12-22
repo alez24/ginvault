@@ -3,6 +3,8 @@ package it.ginvault.produzione.applicazione;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -21,6 +23,8 @@ import it.ginvault.produzione.dominio.PianoDiProduzione;
  */
 public final class Viste {
 
+    private static final ZoneId ROMA = ZoneId.of("Europe/Rome");
+
     private Viste() {
     }
 
@@ -29,7 +33,7 @@ public final class Viste {
      * kgPrevisti 12, kgDisponibili 10.8, kgMancanti 1.2, tiraturaPrevista 600,
      * bottiglieProducibili 540.
      */
-    public record PianoVista(UUID id, UUID edizioneId, FormulazioneVista formulazione, String botanica,
+    public record PianoVista(UUID id, UUID edizioneId, FormulazioneVista formulazione, String botanica, String stagione,
                              BigDecimal grammiPerBottiglia, String origineRichiesta, BigDecimal kgPrevisti,
                              BigDecimal kgDisponibili, BigDecimal kgMancanti, int tiraturaPrevista,
                              int bottiglieProducibili, List<ConsegnaVista> consegne,
@@ -38,7 +42,7 @@ public final class Viste {
         static PianoVista di(PianoDiProduzione piano) {
             return new PianoVista(piano.id(), piano.edizioneId(),
                     new FormulazioneVista(piano.formulazioneId(), piano.formulazioneVersione()), piano.botanica(),
-                    piano.grammiPerBottiglia(), piano.origineRichiesta(), piano.kgPrevisti(), piano.kgDisponibili(),
+                    piano.stagione(), piano.grammiPerBottiglia(), piano.origineRichiesta(), piano.kgPrevisti(), piano.kgDisponibili(),
                     piano.kgMancanti(), piano.tiraturaPrevista(), piano.bottiglieProducibili(),
                     piano.consegne().stream().map(ConsegnaVista::di).toList(),
                     piano.integrazioni().stream().map(IntegrazioneVista::di).toList(), piano.creatoIl(),
@@ -51,14 +55,53 @@ public final class Viste {
 
     /** Una consegna applicata al piano, con i kg utilizzabili e il motivo. */
     public record ConsegnaVista(UUID ordineId, UUID lottoId, String origine, BigDecimal kgOrdinati,
-                                BigDecimal kgArrivati, BigDecimal kgUtilizzabili, String motivo,
+                                BigDecimal kgArrivati, BigDecimal kgUtilizzabili, String esitoQualita, String motivo,
                                 LocalDate consegnataIl) {
 
         static ConsegnaVista di(ConsegnaNelPiano consegna) {
             return new ConsegnaVista(consegna.ordineId(), consegna.lottoId(), consegna.origine(),
-                    consegna.kgOrdinati(), consegna.kgArrivati(), consegna.kgUtilizzabili(), consegna.motivo(),
-                    consegna.consegnataIl());
+                    consegna.kgOrdinati(), consegna.kgArrivati(), consegna.kgUtilizzabili(), consegna.esitoQualita(),
+                    consegna.motivo(), consegna.consegnataIl());
         }
+    }
+
+    /**
+     * GET /tracciabilita/{edizioneId}, per l'area soci: da dove viene la
+     * botanica di stagione delle bottiglie. Ogni lotto arrivato per l'edizione,
+     * con origine ed esito del controllo qualità; nella bottiglia è finito solo
+     * quello con usato = true (kg utilizzabili, o integrato dal magazzino).
+     * Niente fornitori né ordini: sono dati degli acquisti, non dei soci.
+     */
+    public record TracciabilitaVista(UUID edizioneId, FormulazioneVista formulazione, String botanica,
+                                     String stagione, String origineRichiesta, List<LottoTracciato> lotti) {
+
+        static TracciabilitaVista di(PianoDiProduzione piano) {
+            List<LottoTracciato> lotti = new ArrayList<>();
+            for (ConsegnaNelPiano consegna : piano.consegne()) {
+                lotti.add(new LottoTracciato(consegna.lottoId(), consegna.origine(), consegna.kgArrivati(),
+                        consegna.esitoQualita(), consegna.kgUtilizzabili().signum() > 0, "CONSEGNA",
+                        consegna.consegnataIl()));
+            }
+            for (IntegrazioneNelPiano integrazione : piano.integrazioni()) {
+                // dal magazzino si riserva solo un lotto conforme (Giacenze.Disponibilita)
+                lotti.add(new LottoTracciato(integrazione.lottoId(), integrazione.origine(), integrazione.kg(),
+                        "CONFORME", true, "INTEGRAZIONE",
+                        integrazione.integrataIl().atZone(ROMA).toLocalDate()));
+            }
+            return new TracciabilitaVista(piano.edizioneId(),
+                    new FormulazioneVista(piano.formulazioneId(), piano.formulazioneVersione()), piano.botanica(),
+                    piano.stagione(), piano.origineRichiesta(), List.copyOf(lotti));
+        }
+    }
+
+    /**
+     * Un lotto della botanica: kg arrivati (o integrati), esito del controllo
+     * qualità (null per una consegna registrata prima di dicembre 2026 con
+     * un'altra origine), se è finito nelle bottiglie, da dove (CONSEGNA o
+     * INTEGRAZIONE) e quando.
+     */
+    public record LottoTracciato(UUID lottoId, String origine, BigDecimal kg, String esitoQualita, boolean usato,
+                                 String provenienza, LocalDate il) {
     }
 
     /** Un lotto del magazzino integrato nel piano, con i kg riservati. */

@@ -40,6 +40,7 @@ function prenotazione(modifiche: Partial<Prenotazione> = {}): Prenotazione {
     edizione: {
       id: 'e1',
       botanicaDiStagione: 'lavanda',
+      stagione: 'ESTATE',
       origineBotanica: 'Alta Val Varaita (Alpi Cozie)',
       tiratura: 540,
       creataIl: '2026-06-01T10:00:00Z',
@@ -151,5 +152,10 @@ describe('parole dell’area soci', () => {
     expect(nomeEdizione({ creataIl: '2026-06-01T10:00:00Z' })).toBe('Edizione d’estate 2026');
     expect(estiva('Edizione d’estate 2026')).toBe(true);
     expect(estiva(nomeEdizione({ creataIl: '2026-11-11T10:00:00Z' }))).toBe(false);
+  });
+
+  it('con la stagione scelta il nome segue la scelta, non il mese', () => {
+    expect(nomeEdizione({ creataIl: '2026-12-14T10:00:00Z', stagione: 'ESTATE' })).toBe('Edizione d’estate 2026');
+    expect(estiva(nomeEdizione({ creataIl: '2026-12-14T10:00:00Z', stagione: 'ESTATE' }))).toBe(true);
   });
 });

@@ -45,6 +45,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -236,6 +238,31 @@ class EdizioniIntegrazioneTest {
         assertThat(payload.path("kgPrevisti").decimalValue()).isEqualByComparingTo("12");
         assertThat(payload.path("tiratura").asInt()).isEqualTo(600);
         assertThat(payload.path("quote").path("SOCI").asInt()).isEqualTo(300);
+        // campo in più della versione 1: chi non lo conosce lo ignora
+        assertThat(payload.path("stagione").asText()).isEqualTo("ESTATE");
+    }
+
+    @Test
+    void laMigrazioneDaLaStagioneDellAnnuncioAlleEdizioniCheNonLaAvevano() throws Exception {
+        String edizione = edizioneDa600Bottiglie();
+        UUID id = UUID.fromString(edizione);
+        assertThat(jdbc.queryForObject("select stagione from edizione where id = ?", String.class, id))
+                .isEqualTo("ESTATE");
+
+        // Un'edizione di prima: annunciata il 6 novembre 2026, senza la colonna obbligatoria
+        jdbc.execute("alter table edizione alter column stagione drop not null");
+        jdbc.update("update edizione set stagione = null, creata_il = '2026-11-06T22:24:00Z' where id = ?", id);
+
+        new ResourceDatabasePopulator(new ClassPathResource("migrazioni/stagione-edizioni.sql"))
+                .execute(jdbc.getDataSource());
+        // ripetuta non cambia niente
+        new ResourceDatabasePopulator(new ClassPathResource("migrazioni/stagione-edizioni.sql"))
+                .execute(jdbc.getDataSource());
+
+        assertThat(jdbc.queryForObject("select stagione from edizione where id = ?", String.class, id))
+                .isEqualTo("AUTUNNO");
+        assertThat(jdbc.queryForObject("select is_nullable from information_schema.columns"
+                + " where table_name = 'edizione' and column_name = 'stagione'", String.class)).isEqualTo("NO");
     }
 
     @Test
@@ -532,6 +559,7 @@ class EdizioniIntegrazioneTest {
         return """
                 {"formulazione": {"id": "%s", "versione": %d},
                  "botanicaDisponibileKg": 12, "origineBotanica": "Alta Val Varaita (Alpi Cozie)",
+                 "stagione": "ESTATE",
                  "quote": {"SOCI": 300, "BAR": 150, "ONLINE": 150}}
                 """.formatted(formulazione, versione);
     }

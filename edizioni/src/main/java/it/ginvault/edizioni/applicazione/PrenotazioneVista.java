@@ -10,6 +10,7 @@ import it.ginvault.edizioni.dominio.CausaAnnullamento;
 import it.ginvault.edizioni.dominio.Edizione;
 import it.ginvault.edizioni.dominio.Prenotazione;
 import it.ginvault.edizioni.dominio.Ritiro;
+import it.ginvault.edizioni.dominio.Stagione;
 import it.ginvault.edizioni.dominio.StatoPrenotazione;
 
 /**
@@ -34,8 +35,8 @@ public record PrenotazioneVista(UUID id, EdizioneInBreve edizione, Canale canale
                                 Ritiro ritiro) {
 
     /** Dell'edizione, quanto basta per riconoscerla nell'elenco delle prenotazioni. */
-    public record EdizioneInBreve(UUID id, String botanicaDiStagione, String origineBotanica, int tiratura,
-                                  Instant creataIl) {
+    public record EdizioneInBreve(UUID id, String botanicaDiStagione, Stagione stagione, String origineBotanica,
+                                  int tiratura, Instant creataIl) {
     }
 
     /**
@@ -55,7 +56,7 @@ public record PrenotazioneVista(UUID id, EdizioneInBreve edizione, Canale canale
 
     static PrenotazioneVista di(Prenotazione prenotazione, Edizione edizione, Ritiro ritiro) {
         EdizioneInBreve inBreve = new EdizioneInBreve(edizione.id(), edizione.botanicaDiStagione(),
-                edizione.origineBotanica(), edizione.tiratura().bottiglie(), edizione.creataIl());
+                edizione.stagione(), edizione.origineBotanica(), edizione.tiratura().bottiglie(), edizione.creataIl());
         Pagamento pagamento = prenotazione.pagamentoRichiestoIl() == null ? null
                 : new Pagamento(prenotazione.metodoPagamento(), prenotazione.pagamentoRichiestoIl(),
                         prenotazione.riferimentoPagamento(), prenotazione.confermataIl());

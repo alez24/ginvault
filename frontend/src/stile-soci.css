@@ -717,3 +717,36 @@
     align-items: center;
   }
 }
+
+/* La conferma della maggiore età, prima di una prenotazione online */
+.conferma-eta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--filetto);
+  border-radius: var(--raggio);
+  background: var(--bianco);
+  cursor: pointer;
+}
+
+.conferma-eta input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--abete);
+}
+
+.conferma-eta > span {
+  display: grid;
+  gap: 0.2rem;
+  font-weight: 600;
+}
+
+.conferma-eta__nota {
+  color: var(--testo-2);
+  font-size: 0.92rem;
+  font-weight: 400;
+}

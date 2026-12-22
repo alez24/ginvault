@@ -1,6 +1,7 @@
 package it.ginvault.edizioni.api;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -30,6 +31,7 @@ import it.ginvault.edizioni.dominio.PagamentoNonPossibile;
 import it.ginvault.edizioni.dominio.PrenotazioneNonPossibile;
 import it.ginvault.edizioni.dominio.QuotaEsaurita;
 import it.ginvault.edizioni.dominio.Ritiro;
+import it.ginvault.edizioni.dominio.Stagione;
 import it.ginvault.edizioni.dominio.StatoPrenotazione;
 import it.ginvault.edizioni.sicurezza.GatewayDiProva;
 import it.ginvault.edizioni.sicurezza.SecurityConfig;
@@ -103,7 +105,7 @@ class PrenotazioniControllerTest {
 
     @Test
     void ilSocioPrenotaComeSeStessoERiceve201ConLocation() throws Exception {
-        when(servizio.prenota(eq(EDIZIONE), any(), eq(2))).thenReturn(vista());
+        when(servizio.prenota(eq(EDIZIONE), any(), eq(2), anyBoolean())).thenReturn(vista());
 
         mvc.perform(come("github:1001", "SOCIO", post("/edizioni/{id}/prenotazioni", EDIZIONE)
                         .contentType(MediaType.APPLICATION_JSON).content(DUE_BOTTIGLIE)))
@@ -115,17 +117,40 @@ class PrenotazioniControllerTest {
                 .andExpect(jsonPath("$.edizione.id").value(EDIZIONE.toString()))
                 .andExpect(jsonPath("$.ritiro.inizio").value("2026-08-22T18:00:00+02:00"));
 
-        verify(servizio).prenota(EDIZIONE, new Acquirente("github:1001", true), 2);
+        verify(servizio).prenota(EDIZIONE, new Acquirente("github:1001", true), 2, false);
+    }
+
+    @Test
+    void laConfermaDellaMaggioreEtaArrivaAlServizio() throws Exception {
+        when(servizio.prenota(eq(EDIZIONE), any(), eq(2), anyBoolean())).thenReturn(vista());
+
+        mvc.perform(come("google:2002", "CLIENTE", post("/edizioni/{id}/prenotazioni", EDIZIONE)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"bottiglie\": 2, \"maggiorenne\": true}")))
+                .andExpect(status().isCreated());
+
+        verify(servizio).prenota(EDIZIONE, new Acquirente("google:2002", false), 2, true);
+    }
+
+    @Test
+    void senzaLaConfermaDellaMaggioreEtaOnlineRisponde409ConIlMotivo() throws Exception {
+        when(servizio.prenota(eq(EDIZIONE), any(), anyInt(), anyBoolean()))
+                .thenThrow(new PrenotazioneNonPossibile(PrenotazioneNonPossibile.Motivo.MAGGIORE_ETA_NON_CONFERMATA,
+                        "Per comprare online devi confermare di avere almeno 18 anni."));
+
+        mvc.perform(come("google:2002", "CLIENTE", post("/edizioni/{id}/prenotazioni", EDIZIONE)
+                        .contentType(MediaType.APPLICATION_JSON).content(DUE_BOTTIGLIE)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.motivo").value("MAGGIORE_ETA_NON_CONFERMATA"));
     }
 
     @Test
     void ilClienteNonESocio() throws Exception {
-        when(servizio.prenota(eq(EDIZIONE), any(), eq(2))).thenReturn(vista());
+        when(servizio.prenota(eq(EDIZIONE), any(), eq(2), anyBoolean())).thenReturn(vista());
 
         mvc.perform(come("google:2002", "CLIENTE", post("/edizioni/{id}/prenotazioni", EDIZIONE)
                 .contentType(MediaType.APPLICATION_JSON).content(DUE_BOTTIGLIE))).andExpect(status().isCreated());
 
-        verify(servizio).prenota(EDIZIONE, new Acquirente("google:2002", false), 2);
+        verify(servizio).prenota(EDIZIONE, new Acquirente("google:2002", false), 2, false);
     }
 
     @Test
@@ -162,7 +187,7 @@ class PrenotazioniControllerTest {
 
     @Test
     void iRifiutiDelleRegoleDiventano409ConIlMotivo() throws Exception {
-        when(servizio.prenota(eq(EDIZIONE), any(), anyInt()))
+        when(servizio.prenota(eq(EDIZIONE), any(), anyInt(), anyBoolean()))
                 .thenThrow(new PrenotazioneNonPossibile(PrenotazioneNonPossibile.Motivo.PRELAZIONE_DEI_SOCI,
                         "Fino al 15 luglio 2026 alle 10:24 l'edizione è in prelazione"))
                 .thenThrow(new PrenotazioneNonPossibile(PrenotazioneNonPossibile.Motivo.LIMITE_PER_PERSONA,
@@ -299,7 +324,7 @@ class PrenotazioniControllerTest {
                 OffsetDateTime.parse("2026-08-22T18:00:00+02:00"), OffsetDateTime.parse("2026-08-22T20:00:00+02:00"),
                 "In distilleria", "Un documento d’identità");
         return new PrenotazioneVista(PRENOTAZIONE,
-                new PrenotazioneVista.EdizioneInBreve(EDIZIONE, "lavanda", "Alta Val Varaita (Alpi Cozie)", 600,
+                new PrenotazioneVista.EdizioneInBreve(EDIZIONE, "lavanda", Stagione.ESTATE, "Alta Val Varaita (Alpi Cozie)", 600,
                         Instant.parse("2026-07-08T08:00:00Z")),
                 Canale.SOCI, 2, new BigDecimal("45.00"), new BigDecimal("90.00"), StatoPrenotazione.IN_ATTESA_PAGAMENTO,
                 prenotata, prenotata.plusSeconds(900), pagamento, List.of(), null, null, ritiro);

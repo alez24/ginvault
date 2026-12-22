@@ -75,7 +75,7 @@ public class ElaborazioneEventi {
         EdizioneCreataV1 evento = lettore.edizioneCreata(busta);
         boolean nuovo = servizio.creaPiano(new NuovoPiano(evento.edizioneId(), evento.formulazione().id(),
                 evento.formulazione().versione(), evento.botanicaDiStagione(), evento.grammiPerBottiglia(),
-                evento.origineBotanica(), evento.kgPrevisti(), evento.tiratura()));
+                evento.origineBotanica(), evento.kgPrevisti(), evento.tiratura(), evento.stagione()));
         if (nuovo) {
             LOG.info("EdizioneCreata {} da {}: piano di produzione per l'edizione {} ({} kg di {}, {})",
                     busta.eventId(), dove, evento.edizioneId(), kg(evento.kgPrevisti()), evento.botanicaDiStagione(),

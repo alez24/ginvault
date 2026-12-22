@@ -6,6 +6,7 @@ import {
   differenza,
   data,
   edizioneDellaStagione,
+  stagioneDi,
   euro,
   giornoConNome,
   giornoDopo,
@@ -85,6 +86,14 @@ describe('numeri mostrati', () => {
     expect(edizioneDellaStagione('2026-01-15T10:00:00Z')).toBe('Edizione d’inverno 2026');
     // A Roma è già il 1° giugno
     expect(edizioneDellaStagione('2026-05-31T23:30:00Z')).toBe('Edizione d’estate 2026');
+  });
+
+  it('la stagione scelta vince su quella della data; l’anno resta quello dell’annuncio', () => {
+    // un'edizione d'estate annunciata a dicembre, in anticipo
+    expect(edizioneDellaStagione('2026-12-14T10:00:00Z', 'ESTATE')).toBe('Edizione d’estate 2026');
+    expect(edizioneDellaStagione('2026-12-14T10:00:00Z', null)).toBe('Edizione d’inverno 2026');
+    expect(stagioneDi('2026-02-28T22:59:00Z')).toBe('INVERNO');
+    expect(stagioneDi('2026-02-28T23:00:00Z')).toBe('PRIMAVERA'); // 1° marzo a Roma
   });
 
   it('maiuscola iniziale', () => {

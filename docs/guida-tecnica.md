@@ -503,7 +503,8 @@ flowchart LR
 | Endpoint | Ruolo | Cosa fa |
 |---|---|---|
 | `GET /piani`, `GET /piani?edizione={id}` | DISTILLATORE, RESP_ACQUISTI, ADMIN | i piani, dal più recente (o quello di un'edizione) |
-| `GET /piani/{id}` | DISTILLATORE, RESP_ACQUISTI, ADMIN | un piano: kg previsti, disponibili e mancanti, `bottiglieProducibili`, le consegne con i kg utilizzabili e il motivo, i lotti integrati |
+| `GET /piani/{id}` | DISTILLATORE, RESP_ACQUISTI, ADMIN | un piano: stagione, kg previsti, disponibili e mancanti, `bottiglieProducibili` (mai oltre 600, come la tiratura), le consegne con i kg utilizzabili, l'`esitoQualita` e il motivo, i lotti integrati |
+| `GET /tracciabilita/{edizioneId}` | SOCIO, DISTILLATORE, RESP_ACQUISTI, ADMIN | per l'area soci: formulazione (id e versione), stagione, origine richiesta e i lotti della botanica con origine, kg, `esitoQualita` (`CONFORME`, `NON_CONFORME`), `usato` e `provenienza` (`CONSEGNA` o `INTEGRAZIONE`). Niente ordini né fornitori. 404 se l'edizione non ha ancora un piano |
 | `GET /piani/{id}/lotti` | DISTILLATORE, RESP_ACQUISTI, ADMIN | i lotti della botanica in magazzino (gRPC `Disponibilita`), con `stessaOrigine`, senza quelli arrivati con le consegne del piano |
 | `POST /piani/{id}/integrazioni` | DISTILLATORE, ADMIN | `{"lottoId", "kg"}`: integra un lotto proposto da Elena. 201, oppure 409 con il motivo (`ORIGINE_DIVERSA`: "origine diversa: l'edizione deve restare fedele alla sua origine"), 503 se il magazzino non risponde in 2 secondi |
 
@@ -614,7 +615,7 @@ Endpoint di Edizioni (dal gateway: `/api/edizioni/...`):
 | Endpoint | Ruolo | Cosa fa |
 |---|---|---|
 | `GET /regole-di-vendita` | tutti | prezzi (45 € in prelazione, 52 € online), bottiglie per persona (2 e 6), 15 minuti per pagare, le carte di prova |
-| `POST /edizioni/{id}/prenotazioni` | SOCIO, CLIENTE | `{"bottiglie": 2}`: 201, da pagare entro 15 minuti; 409 con `motivo` (`PRELAZIONE_DEI_SOCI`, `LIMITE_PER_PERSONA`, `QUOTA_ESAURITA`) |
+| `POST /edizioni/{id}/prenotazioni` | SOCIO, CLIENTE | `{"bottiglie": 2}`, online `{"bottiglie": 2, "maggiorenne": true}`: 201, da pagare entro 15 minuti; 409 con `motivo` (`PRELAZIONE_DEI_SOCI`, `LIMITE_PER_PERSONA`, `QUOTA_ESAURITA`, `MAGGIORE_ETA_NON_CONFERMATA`). In prelazione la conferma dell'età non serve: compra solo chi è socio |
 | `GET /prenotazioni`, `GET /prenotazioni/{id}` | SOCIO, CLIENTE | solo le proprie (404 per quelle degli altri), con pagamento, numeri di bottiglia, annullamento e rimborso |
 | `POST /prenotazioni/{id}/pagamento` | SOCIO, CLIENTE | `{"metodo": "CARTA_DI_PROVA"}` o `CARTA_DI_PROVA_RIFIUTATA`: 202; 400 per una carta fuori dal menu; 409 `PAGAMENTO_GIA_RICHIESTO`, `PRENOTAZIONE_SCADUTA`, `PRENOTAZIONE_CHIUSA` |
 | `POST /edizioni/{id}/vendita` | DISTILLATORE | chiude la prelazione prima dei 7 giorni |

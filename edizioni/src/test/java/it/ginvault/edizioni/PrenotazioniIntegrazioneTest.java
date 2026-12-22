@@ -205,6 +205,27 @@ class PrenotazioniIntegrazioneTest {
     }
 
     @Test
+    void onlineSenzaLaConfermaDellaMaggioreEtaIlBackendRifiutaENonToglieBottiglie() throws Exception {
+        UUID estate = edizione(300, 150, 150);
+        apriLaVendita(estate);
+        String luca = persona("google");
+
+        mvc.perform(come(luca, "CLIENTE", post("/edizioni/{id}/prenotazioni", estate)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"bottiglie\": 2}")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.motivo").value("MAGGIORE_ETA_NON_CONFERMATA"));
+        mvc.perform(come(luca, "CLIENTE", post("/edizioni/{id}/prenotazioni", estate)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"bottiglie\": 2, \"maggiorenne\": false}")))
+                .andExpect(status().isConflict());
+        assertThat(prenotate(estate, Canale.ONLINE)).isZero();
+        assertThat(righeDiPrenotazione(estate)).isZero();
+
+        prenota(luca, "CLIENTE", estate, 2).andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("select count(*) from prenotazione where edizione_id = ?"
+                + " and maggiore_eta_confermata_il is not null", Integer.class, estate)).isEqualTo(1);
+    }
+
+    @Test
     void leRegoleDiVenditaVengonoDalClubEDallaConfigurazione() throws Exception {
         mvc.perform(come(persona("github"), "SOCIO", get("/regole-di-vendita")))
                 .andExpect(status().isOk())
@@ -227,7 +248,7 @@ class PrenotazioniIntegrazioneTest {
         List<Callable<String>> richieste = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
             Acquirente cliente = new Acquirente(persona("google"), false);
-            richieste.add(() -> esito(() -> prenotazioni.prenota(edizione, cliente, 1)));
+            richieste.add(() -> esito(() -> prenotazioni.prenota(edizione, cliente, 1, true)));
         }
 
         List<String> esiti = tuttiInsieme(richieste);
@@ -244,7 +265,7 @@ class PrenotazioniIntegrazioneTest {
         Acquirente giulia = new Acquirente(persona("github"), true);
         List<Callable<String>> richieste = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
-            richieste.add(() -> esito(() -> prenotazioni.prenota(edizione, giulia, 1)));
+            richieste.add(() -> esito(() -> prenotazioni.prenota(edizione, giulia, 1, false)));
         }
 
         List<String> esiti = tuttiInsieme(richieste);
@@ -281,7 +302,7 @@ class PrenotazioniIntegrazioneTest {
 
     private ResultActions prenota(String sub, String ruolo, UUID edizione, int bottiglie) throws Exception {
         return mvc.perform(come(sub, ruolo, post("/edizioni/{id}/prenotazioni", edizione)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"bottiglie\": " + bottiglie + "}")));
+                .contentType(MediaType.APPLICATION_JSON).content("{\"bottiglie\": " + bottiglie + ", \"maggiorenne\": true}")));
     }
 
     private static MockHttpServletRequestBuilder come(String sub, String ruolo, MockHttpServletRequestBuilder richiesta) {

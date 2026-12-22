@@ -18,10 +18,11 @@ import java.util.UUID;
  *
  * @param kgPrevisti i kg di botanica di stagione su cui è calcolata la tiratura
  * @param quote      bottiglie per canale
+ * @param stagione   scelta dal distillatore (dà il nome all'edizione anche nel piano di Produzione)
  */
 public record EdizioneCreata(UUID edizioneId, RiferimentoFormulazione formulazione, String botanicaDiStagione,
                              BigDecimal grammiPerBottiglia, String origineBotanica, BigDecimal kgPrevisti,
-                             int tiratura, Map<Canale, Integer> quote, Instant occorsoIl) {
+                             int tiratura, Map<Canale, Integer> quote, Stagione stagione, Instant occorsoIl) {
 
     public EdizioneCreata {
         EnumMap<Canale, Integer> copia = new EnumMap<>(Canale.class);

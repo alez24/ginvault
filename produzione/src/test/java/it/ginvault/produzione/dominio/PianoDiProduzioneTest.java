@@ -64,6 +64,40 @@ class PianoDiProduzioneTest {
                 .hasMessageContaining("grammi");
     }
 
+    // ---------------------------------------------------------------- tetto, stagione, esito
+
+    @Test
+    void conPiuBotanicaDelPrevistoLeBottiglieProducibiliNonSuperano600() {
+        // 12,5 kg a 20 g = 625 bottiglie riempibili, ma l'edizione ne ha al massimo 600
+        PianoDiProduzione piano = nuovo("12.5", ORIGINE);
+
+        assertThat(piano.bottiglieProducibili()).isEqualTo(600);
+        assertThat(nuovo("40", ORIGINE).bottiglieProducibili()).isEqualTo(PianoDiProduzione.TIRATURA_MASSIMA);
+    }
+
+    @Test
+    void laStagioneArrivaDaEdizioniOVieneDallaData() {
+        PianoDiProduzione estate = PianoDiProduzione.nuovo(EDIZIONE, FORMULAZIONE, 2, "lavanda", new BigDecimal("20"),
+                ORIGINE, new BigDecimal("12"), 600, " estate ", ADESSO);
+        PianoDiProduzione senza = PianoDiProduzione.nuovo(EDIZIONE, FORMULAZIONE, 2, "lavanda", new BigDecimal("20"),
+                ORIGINE, new BigDecimal("12"), 600, null, Instant.parse("2026-11-06T22:24:00Z"));
+
+        assertThat(estate.stagione()).isEqualTo("ESTATE");
+        assertThat(senza.stagione()).isEqualTo("AUTUNNO");
+        assertThatThrownBy(() -> PianoDiProduzione.nuovo(EDIZIONE, FORMULAZIONE, 2, "lavanda", new BigDecimal("20"),
+                ORIGINE, new BigDecimal("12"), 600, "MONSONE", ADESSO)).isInstanceOf(PianoNonValido.class);
+    }
+
+    @Test
+    void ogniConsegnaRicordaLEsitoDelControlloQualita() {
+        PianoDiProduzione piano = estate();
+        piano.registraConsegna(consegna(UUID.randomUUID(), "lavanda", ORIGINE, "6", "6", "CONFORME"), ADESSO);
+        piano.registraConsegna(consegna(UUID.randomUUID(), "lavanda", ORIGINE, "6", "6", "NON_CONFORME"), ADESSO);
+
+        assertThat(piano.consegne()).extracting(ConsegnaNelPiano::esitoQualita)
+                .containsExactly("CONFORME", "NON_CONFORME");
+    }
+
     // ---------------------------------------------------------------- la consegna ridotta di Elena
 
     @Test

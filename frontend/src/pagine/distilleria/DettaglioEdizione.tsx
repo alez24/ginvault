@@ -71,7 +71,7 @@ export function DettaglioEdizione() {
 
   const prenotate = CANALI.reduce((somma, canale) => somma + edizione.prenotate[canale], 0);
   // La lavanda è il colore della sola edizione d'estate
-  const stagione = edizioneDellaStagione(edizione.creataIl);
+  const stagione = edizioneDellaStagione(edizione.creataIl, edizione.stagione);
   const estiva = stagione.includes('estate');
 
   return (

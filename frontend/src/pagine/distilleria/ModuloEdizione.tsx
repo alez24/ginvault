@@ -6,7 +6,15 @@ import { ErroreApi } from '../../api/http';
 import { grammiDiStagione, provaScelta, type Formulazione } from '../../api/ricette';
 import { ErroreOperazione } from '../../componenti/ErroreOperazione';
 import { PAGINE } from '../../navigazione';
-import { bottiglie, numero } from '../../utilita/numeri';
+import {
+  bottiglie,
+  edizioneDellaStagione,
+  NOMI_STAGIONI,
+  numero,
+  STAGIONI,
+  stagioneDi,
+  type Stagione,
+} from '../../utilita/numeri';
 import {
   bottigliePossibili,
   controllaKg,
@@ -47,6 +55,8 @@ export function ModuloEdizione({ formulazione }: { formulazione: Formulazione })
 
   const [kg, setKg] = useState('');
   const [origine, setOrigine] = useState('');
+  /** Proposta: la stagione di oggi. Dà il nome all'edizione ("Edizione d’estate 2026"). */
+  const [stagioneEdizione, setStagioneEdizione] = useState<Stagione>(() => stagioneDi(new Date().toISOString()));
   const [quote, setQuote] = useState<TestiQuote>({ SOCI: '', BAR: '', ONLINE: '' });
   /** Finché l'utente non tocca le quote, seguono la tiratura con la divisione di partenza. */
   const [quoteToccate, setQuoteToccate] = useState(false);
@@ -101,6 +111,7 @@ export function ModuloEdizione({ formulazione }: { formulazione: Formulazione })
         formulazione: { id: formulazione.id, versione: prova.versione },
         botanicaDisponibileKg: kgLetti,
         origineBotanica: origine.trim().replace(/\s+/g, ' '),
+        stagione: stagioneEdizione,
         quote: { SOCI: soci, BAR: bar, ONLINE: online },
       });
       naviga(`${PAGINE.edizioni.percorso}/${edizione.id}`, {
@@ -126,6 +137,28 @@ export function ModuloEdizione({ formulazione }: { formulazione: Formulazione })
         Dalla versione {prova.versione}, con {numero(grammi)} g di {stagione} per bottiglia. La tiratura dipende dai kg
         di {stagione} disponibili, fino a {TIRATURA_MASSIMA} bottiglie.
       </p>
+
+      <div className="campo">
+        <label className="campo__etichetta" htmlFor="stagione-edizione">
+          Stagione dell’edizione
+        </label>
+        <select
+          id="stagione-edizione"
+          className="campo__input campo__input--corto"
+          value={stagioneEdizione}
+          onChange={(evento) => setStagioneEdizione(evento.target.value as Stagione)}
+          aria-describedby="stagione-nota"
+        >
+          {STAGIONI.map((s) => (
+            <option key={s} value={s}>
+              {NOMI_STAGIONI[s]}
+            </option>
+          ))}
+        </select>
+        <p className="anteprima" id="stagione-nota">
+          Sull’etichetta: «{edizioneDellaStagione(new Date().toISOString(), stagioneEdizione)}».
+        </p>
+      </div>
 
       <div className="campo">
         <label className="campo__etichetta" htmlFor="kg">
