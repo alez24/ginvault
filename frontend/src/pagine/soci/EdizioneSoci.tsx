@@ -6,12 +6,15 @@ import { CANALI, edizioni, type Canale, type Edizione } from '../../api/edizioni
 import { ErroreApi } from '../../api/http';
 import { NOMI_ESITI, produzione, type Tracciabilita as DatiTracciabilita } from '../../api/produzione';
 import {
+  confermataDaPoco,
   estiva,
   fase,
+  passo,
   nomeEdizione,
   numeriBottiglie,
   possibilita,
   soci,
+  type Passo,
   type Possibilita,
   type Prenotazione,
   type RegoleDiVendita,
@@ -343,17 +346,24 @@ interface PropsPrenotazione {
 }
 
 /**
- * Cosa può fare il socio adesso: pagare la prenotazione in attesa, aspettare
- * l'esito, oppure prenotare. Sopra, com'è andata l'ultima prenotazione.
+ * La prenotazione in tre passi: quante bottiglie (1), il pagamento con la
+ * carta (2), la conferma con i numeri, la ricevuta e il ritiro (3). Sopra,
+ * se l'ultima è appena stata annullata, il perché.
  */
 function LaTuaPrenotazione({ edizione, mie, regole, adesso, cliente, onPrenotazione }: PropsPrenotazione) {
+  const [ricevutaChiusa, setRicevutaChiusa] = useState<string | null>(null);
   const attiva = mie.find((p) => p.stato === 'IN_ATTESA_PAGAMENTO');
   const ultima = mie[0];
   const puoi = possibilita(edizione, regole, mie, cliente);
+  const corrente = passo(mie, adesso, ricevutaChiusa);
+  const ricevuta = confermataDaPoco(mie, adesso, ricevutaChiusa);
+  // I passi si vedono quando si prenota davvero: non per chi non può prenotare
+  const conPassi = attiva !== undefined || ricevuta !== undefined || puoi.ancora > 0;
 
   return (
     <>
-      {ultima && !attiva && <EsitoUltima prenotazione={ultima} adesso={adesso} />}
+      {ultima && !attiva && ultima.stato === 'ANNULLATA' && <EsitoUltima prenotazione={ultima} adesso={adesso} />}
+      {conPassi && <Passi corrente={corrente} />}
       {attiva && fase(attiva, adesso) === 'DA_PAGARE' && (
         <ModuloPagamento prenotazione={attiva} adesso={adesso} onPagamento={onPrenotazione} />
       )}
@@ -367,51 +377,146 @@ function LaTuaPrenotazione({ edizione, mie, regole, adesso, cliente, onPrenotazi
           </p>
         </div>
       )}
-      {!attiva && puoi.ancora > 0 && (
+      {!attiva && ricevuta && (
+        <Ricevuta prenotazione={ricevuta} tiratura={edizione.tiratura} onChiudi={() => setRicevutaChiusa(ricevuta.id)} />
+      )}
+      {!attiva && !ricevuta && puoi.ancora > 0 && (
         <ModuloPrenotazione edizione={edizione} puoi={puoi} regole={regole} onPrenotata={onPrenotazione} />
       )}
-      {!attiva && puoi.ancora === 0 && <NonPrenotabile edizione={edizione} puoi={puoi} />}
+      {!attiva && !ricevuta && puoi.ancora === 0 && <NonPrenotabile edizione={edizione} puoi={puoi} />}
     </>
+  );
+}
+
+const PASSI: { chiave: Passo; nome: string }[] = [
+  { chiave: 'QUANTITA', nome: 'Quantità' },
+  { chiave: 'PAGAMENTO', nome: 'Pagamento' },
+  { chiave: 'CONFERMA', nome: 'Conferma' },
+];
+
+/** I tre passi, con quello corrente in evidenza e quelli fatti spuntati. */
+function Passi({ corrente }: { corrente: Passo }) {
+  const indice = PASSI.findIndex((p) => p.chiave === corrente);
+  return (
+    <ol className="passi" aria-label="I passi della prenotazione">
+      {PASSI.map((p, i) => (
+        <li
+          key={p.chiave}
+          className={`passi__passo${i < indice ? ' passi__passo--fatto' : ''}${i === indice ? ' passi__passo--corrente' : ''}`}
+          aria-current={i === indice ? 'step' : undefined}
+        >
+          <span className="passi__numero" aria-hidden="true">
+            {i < indice ? '✓' : i + 1}
+          </span>
+          <span>
+            <span className="nascosto">{`Passo ${i + 1}${i < indice ? ', fatto' : ''}: `}</span>
+            {p.nome}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * Il passo 3, a pagamento riuscito: i numeri delle bottiglie, la ricevuta e
+ * il ritiro. Resta finché non la si chiude (o per 15 minuti): poi i numeri
+ * sono in alto e il ritiro qui accanto.
+ */
+function Ricevuta({ prenotazione: p, tiratura, onChiudi }: { prenotazione: Prenotazione; tiratura: number; onChiudi: () => void }) {
+  const ritiro = p.ritiro;
+  return (
+    <section className="scheda azione-soci__scheda ricevuta" aria-labelledby="ricevuta-titolo" role="status">
+      <h2 id="ricevuta-titolo">Pagamento riuscito: le bottiglie sono tue</h2>
+      <p className="ricevuta__numeri">
+        {p.numeriBottiglia.length === 1 ? 'La tua bottiglia è la' : 'Le tue bottiglie sono la'}{' '}
+        {p.numeriBottiglia.map((n, i) => (
+          <span key={n}>
+            {i > 0 && (i === p.numeriBottiglia.length - 1 ? ' e la ' : ', la ')}
+            <strong className="ricevuta__numero">n. {n}</strong>
+          </span>
+        ))}{' '}
+        di {numero(tiratura)}.
+      </p>
+      <h3 className="ricevuta__titoletto">Ricevuta</h3>
+      <dl className="dati ricevuta__dati">
+        <dt>Bottiglie</dt>
+        <dd>
+          {numero(p.bottiglie)} × {euro(p.prezzoPerBottiglia)}
+        </dd>
+        <dt>Totale pagato</dt>
+        <dd>{euro(p.totale)}</dd>
+        {p.pagamento?.carta && (
+          <>
+            <dt>Carta</dt>
+            <dd>{p.pagamento.carta}</dd>
+          </>
+        )}
+        {p.pagamento?.confermataIl && (
+          <>
+            <dt>Data</dt>
+            <dd>
+              {data(p.pagamento.confermataIl)}, alle {ora(p.pagamento.confermataIl)}
+            </dd>
+          </>
+        )}
+        {p.pagamento?.riferimento && (
+          <>
+            <dt>Riferimento</dt>
+            <dd className="ricevuta__riferimento">{p.pagamento.riferimento}</dd>
+          </>
+        )}
+      </dl>
+      <h3 className="ricevuta__titoletto">Ritiro</h3>
+      <dl className="dati ricevuta__dati">
+        <dt>Quando</dt>
+        <dd>
+          Alla {ritiro.occasione}, {giornoConNome(ritiro.inizio)}, {orario(ritiro.inizio, ritiro.fine)}
+        </dd>
+        <dt>Dove</dt>
+        <dd>{ritiro.luogo}</dd>
+        <dt>Da portare</dt>
+        <dd>{ritiro.daPortare}</dd>
+      </dl>
+      <div className="modulo__azioni">
+        <button type="button" className="pulsante pulsante--contorno" onClick={onChiudi}>
+          Chiudi la ricevuta
+        </button>
+      </div>
+    </section>
   );
 }
 
 const RECENTE_MS = 15 * 60_000;
 
-/** L'ultima prenotazione, se è appena finita: confermata con i numeri, o annullata con il perché. */
+/** L'ultima prenotazione, se è appena stata annullata: il perché. */
 function EsitoUltima({ prenotazione: p, adesso }: { prenotazione: Prenotazione; adesso: Date }) {
   const [chiuso, setChiuso] = useState(false);
   if (chiuso) {
     return null;
   }
-  // Solo subito dopo com'è finita: più tardi i numeri sono in alto e nel
-  // ritiro, e gli annullamenti restano negli avvisi del club
-  const finitaIl = p.stato === 'CONFERMATA' ? p.pagamento?.confermataIl : p.annullamento?.annullataIl;
+  // Solo subito dopo: più tardi gli annullamenti restano negli avvisi del club
+  const finitaIl = p.annullamento?.annullataIl;
   if (!finitaIl || adesso.getTime() - Date.parse(finitaIl) > RECENTE_MS) {
     return null;
   }
-  if (p.stato === 'CONFERMATA') {
-    return (
-      <Avviso titolo="Pagamento riuscito" onChiudi={() => setChiuso(true)}>
-        <p>
-          Hai pagato {euro(p.totale)} per {bottiglie(p.bottiglie)}.{' '}
-          {p.numeriBottiglia.length === 1 ? 'La tua bottiglia è la' : 'Le tue bottiglie sono la'}{' '}
-          {p.numeriBottiglia.join(' e la ')}.
-        </p>
-      </Avviso>
-    );
-  }
   if (p.stato === 'ANNULLATA' && p.annullamento) {
+    const causa = p.annullamento.causa;
     return (
       <Avviso
         tipo="attenzione"
-        titolo={p.annullamento.causa === 'SCADUTA' ? 'Prenotazione scaduta' : 'Pagamento non riuscito'}
+        titolo={
+          causa === 'SCADUTA' ? 'Prenotazione scaduta' : causa === 'RINUNCIA' ? 'Prenotazione annullata' : 'Pagamento non riuscito'
+        }
         onChiudi={() => setChiuso(true)}
       >
         <p>
           {p.annullamento.spiegazione ??
-            (p.annullamento.causa === 'SCADUTA'
+            (causa === 'SCADUTA'
               ? 'Il tempo per pagare è finito: le bottiglie sono tornate disponibili.'
-              : 'La carta è stata rifiutata: le bottiglie sono tornate disponibili.')}
+              : causa === 'RINUNCIA'
+                ? 'Hai annullato la prenotazione: le bottiglie sono tornate disponibili.'
+                : 'La carta è stata rifiutata: le bottiglie sono tornate disponibili.')}
         </p>
         {p.rimborso && (
           <p>
@@ -512,6 +617,11 @@ function ModuloPrenotazione({
  * React ridisegni), Edizioni accetta una sola richiesta di pagamento per
  * prenotazione (409 PAGAMENTO_GIA_RICHIESTO) e Pagamenti chiama Stripe con
  * una chiave di idempotenza legata alla prenotazione.
+ *
+ * Da qui si può anche annullare, finché il pagamento non è partito: le
+ * bottiglie tornano disponibili. Se intanto il pagamento è partito (un altro
+ * clic, un'altra scheda), Edizioni risponde 409 PAGAMENTO_IN_CORSO e si segue
+ * il pagamento: decide l'esito.
  */
 function ModuloPagamento({
   prenotazione: p,
@@ -526,7 +636,29 @@ function ModuloPagamento({
   const { stato, creaRiferimento } = useModuloCarta(contenitore, Math.round(p.totale * 100));
   const inviato = useRef(false);
   const [inCorso, setInCorso] = useState(false);
+  const [annullo, setAnnullo] = useState<'no' | 'chiedo' | 'in-corso'>('no');
   const [errore, setErrore] = useState<ErroreApi | null>(null);
+
+  const annulla = async () => {
+    if (inviato.current) {
+      return;
+    }
+    inviato.current = true;
+    setAnnullo('in-corso');
+    setErrore(null);
+    try {
+      onPagamento(await soci.annulla(p.id));
+    } catch (e: unknown) {
+      if (e instanceof ErroreApi && e.problema?.motivo === 'PAGAMENTO_IN_CORSO') {
+        // Il pagamento era già partito: si segue quello
+        onPagamento(await soci.prenotazione(p.id).catch(() => p));
+        return;
+      }
+      setErrore(e instanceof ErroreApi ? e : new ErroreApi(0, 'Errore imprevisto', String(e)));
+      inviato.current = false;
+      setAnnullo('no');
+    }
+  };
 
   const invia = async (evento: FormEvent) => {
     evento.preventDefault();
@@ -584,11 +716,36 @@ function ModuloPagamento({
         un’altra carta.
       </p>
       {errore && <ErroreOperazione errore={errore} onChiudi={() => setErrore(null)} />}
-      <div className="modulo__azioni">
-        <button type="submit" className="pulsante" disabled={inCorso || stato.fase !== 'pronto'}>
-          {inCorso ? 'Invio il pagamento…' : `Paga ${euro(p.totale)}`}
-        </button>
-      </div>
+      {annullo === 'no' ? (
+        <div className="modulo__azioni">
+          <button type="submit" className="pulsante" disabled={inCorso || stato.fase !== 'pronto'}>
+            {inCorso ? 'Invio il pagamento…' : `Paga ${euro(p.totale)}`}
+          </button>
+          <button type="button" className="pulsante pulsante--contorno" disabled={inCorso} onClick={() => setAnnullo('chiedo')}>
+            Annulla la prenotazione
+          </button>
+        </div>
+      ) : (
+        <div className="conferma-annullo" role="group" aria-labelledby="annullo-domanda">
+          <p id="annullo-domanda">
+            Annullare la prenotazione? {p.bottiglie === 1 ? 'La bottiglia torna disponibile' : `Le ${p.bottiglie} bottiglie tornano disponibili`}{' '}
+            per gli altri; dopo puoi prenotare di nuovo, se ce ne sono ancora.
+          </p>
+          <div className="modulo__azioni">
+            <button type="button" className="pulsante" disabled={annullo === 'in-corso'} onClick={() => void annulla()}>
+              {annullo === 'in-corso' ? 'Annullo…' : 'Sì, annulla'}
+            </button>
+            <button
+              type="button"
+              className="pulsante pulsante--contorno"
+              disabled={annullo === 'in-corso'}
+              onClick={() => setAnnullo('no')}
+            >
+              No, torno al pagamento
+            </button>
+          </div>
+        </div>
+      )}
     </form>
   );
 }
@@ -600,7 +757,7 @@ function PagamentoInCorso({ prenotazione: p }: { prenotazione: Prenotazione }) {
       <h2>Pagamento in corso</h2>
       <p>
         {euro(p.totale)} con la carta che hai inserito. Stripe di solito risponde in pochi secondi: l’esito compare qui
-        e negli avvisi, anche se chiudi la pagina.
+        e negli avvisi, anche se chiudi la pagina. Con il pagamento partito la prenotazione non si annulla più.
       </p>
     </div>
   );

@@ -17,7 +17,8 @@ export const NOMI_STATI_PRENOTAZIONE: Record<StatoPrenotazione, string> = {
   ANNULLATA: 'Annullata',
 };
 
-export type CausaAnnullamento = 'PAGAMENTO_RIFIUTATO' | 'SCADUTA';
+/** RINUNCIA: chi ha prenotato l'ha annullata prima di pagare. */
+export type CausaAnnullamento = 'PAGAMENTO_RIFIUTATO' | 'SCADUTA' | 'RINUNCIA';
 
 /** Dove e quando si ritirano le bottiglie: un'esperienza del club. */
 export interface Ritiro {
@@ -93,7 +94,48 @@ export const soci = {
    */
   paga: (prenotazioneId: string, metodoPagamento: string) =>
     api<Prenotazione>('POST', `${BASE}/prenotazioni/${id(prenotazioneId)}/pagamento`, { metodoPagamento }),
+  /**
+   * Annulla la prenotazione prima di pagarla: le bottiglie tornano disponibili.
+   * 409 PAGAMENTO_IN_CORSO se il pagamento è già partito (decide l'esito).
+   */
+  annulla: (prenotazioneId: string) =>
+    api<Prenotazione>('POST', `${BASE}/prenotazioni/${id(prenotazioneId)}/annullamento`),
 };
+
+/** I tre passi della prenotazione: quante bottiglie, il pagamento, la conferma. */
+export type Passo = 'QUANTITA' | 'PAGAMENTO' | 'CONFERMA';
+
+/** Quanto resta in vista la conferma di un pagamento appena riuscito (poi i numeri sono in alto e nel ritiro). */
+export const CONFERMA_RECENTE_MS = 15 * 60_000;
+
+/**
+ * A che passo è chi guarda l'edizione:
+ * - PAGAMENTO: ha una prenotazione da pagare (o a tempo finito, che si sta annullando);
+ * - CONFERMA: il pagamento è partito e si aspetta l'esito, oppure è appena riuscito
+ *   (la ricevuta, finché non la chiude);
+ * - QUANTITA: altrimenti, si sceglie quante bottiglie prenotare.
+ */
+export function passo(mie: Prenotazione[], adesso: Date, ricevutaChiusa: string | null = null): Passo {
+  const attiva = mie.find((p) => p.stato === 'IN_ATTESA_PAGAMENTO');
+  if (attiva) {
+    return fase(attiva, adesso) === 'IN_PAGAMENTO' ? 'CONFERMA' : 'PAGAMENTO';
+  }
+  return confermataDaPoco(mie, adesso, ricevutaChiusa) ? 'CONFERMA' : 'QUANTITA';
+}
+
+/** L'ultima prenotazione, se è stata confermata da meno di 15 minuti e la ricevuta è ancora aperta. */
+export function confermataDaPoco(
+  mie: Prenotazione[],
+  adesso: Date,
+  ricevutaChiusa: string | null = null,
+): Prenotazione | undefined {
+  const ultima = mie[0];
+  const confermataIl = ultima?.stato === 'CONFERMATA' ? ultima.pagamento?.confermataIl : null;
+  if (!ultima || !confermataIl || ricevutaChiusa === ultima.id) {
+    return undefined;
+  }
+  return adesso.getTime() - Date.parse(confermataIl) <= CONFERMA_RECENTE_MS ? ultima : undefined;
+}
 
 /** Il percorso della pagina di un'edizione nell'area soci. */
 export const percorsoEdizioneSoci = (edizioneId: string) => `/soci/edizioni/${encodeURIComponent(edizioneId)}`;

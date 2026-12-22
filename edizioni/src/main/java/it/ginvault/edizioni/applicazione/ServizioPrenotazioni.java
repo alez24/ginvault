@@ -104,6 +104,27 @@ public class ServizioPrenotazioni {
         return PrenotazioneVista.di(prenotazione, edizione, club.ritiroPer(edizione));
     }
 
+    /**
+     * Annulla una mia prenotazione non ancora pagata: le bottiglie tornano
+     * libere (PrenotazioneAnnullata, causa RINUNCIA). Blocca prima la riga
+     * dell'edizione, come paga: un pagamento chiesto nello stesso istante si
+     * mette in fila, e solo uno dei due passa.
+     *
+     * @throws PrenotazioneNonTrovata non c'è, o è di un altro (-> 404)
+     * @throws it.ginvault.edizioni.dominio.AnnullamentoNonPossibile pagamento già partito, o chiusa (-> 409)
+     */
+    @Transactional
+    public PrenotazioneVista annulla(UUID id, String acquirente) {
+        UUID edizioneId = prenotazioni.edizioneDi(id, acquirente).orElseThrow(() -> new PrenotazioneNonTrovata(id));
+        Edizione edizione = edizioni.findPerModifica(edizioneId).orElseThrow(() -> new EdizioneNonTrovata(edizioneId));
+        Prenotazione prenotazione = prenotazioni.findByIdAndAcquirente(id, acquirente)
+                .orElseThrow(() -> new PrenotazioneNonTrovata(id));
+        edizione.rinuncia(prenotazione, orologio.instant());
+        prenotazioni.save(prenotazione);
+        edizioni.save(edizione);
+        return PrenotazioneVista.di(prenotazione, edizione, club.ritiroPer(edizione));
+    }
+
     // ---------------------------------------------------------------- gli esiti di Pagamenti
 
     /**

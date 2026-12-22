@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Edizione } from './edizioni';
 import {
+  confermataDaPoco,
   estiva,
   fase,
   nomeEdizione,
   numeriBottiglie,
+  passo,
   possibilita,
+  soci,
   type Prenotazione,
   type RegoleDiVendita,
 } from './soci';
@@ -85,6 +88,70 @@ describe('a che punto è una prenotazione (fase)', () => {
   it('confermata e annullata restano tali', () => {
     expect(fase(prenotazione({ stato: 'CONFERMATA', numeriBottiglia: [112, 113] }), dopo)).toBe('CONFERMATA');
     expect(fase(prenotazione({ stato: 'ANNULLATA' }), prima)).toBe('ANNULLATA');
+  });
+});
+
+describe('i tre passi della prenotazione (passo)', () => {
+  const adesso = new Date('2026-06-02T09:10:00Z');
+  const confermata = prenotazione({
+    stato: 'CONFERMATA',
+    numeriBottiglia: [112, 113],
+    pagamento: {
+      richiestoIl: '2026-06-02T09:04:00Z',
+      riferimento: 'pi_1',
+      carta: 'Visa •••• 4242',
+      confermataIl: '2026-06-02T09:05:00Z',
+    },
+  });
+
+  it('senza prenotazioni in corso si sceglie la quantità', () => {
+    expect(passo([], adesso)).toBe('QUANTITA');
+    expect(passo([prenotazione({ stato: 'ANNULLATA' })], adesso)).toBe('QUANTITA');
+  });
+
+  it('con una prenotazione da pagare (anche a tempo finito) si è al pagamento', () => {
+    expect(passo([prenotazione()], adesso)).toBe('PAGAMENTO');
+    expect(passo([prenotazione()], new Date('2026-06-02T09:16:00Z'))).toBe('PAGAMENTO');
+  });
+
+  it('con il pagamento partito, o appena riuscito, si è alla conferma', () => {
+    const inCorso = prenotazione({
+      pagamento: { richiestoIl: '2026-06-02T09:09:00Z', riferimento: null, carta: null, confermataIl: null },
+    });
+    expect(passo([inCorso], adesso)).toBe('CONFERMA');
+    expect(passo([confermata], adesso)).toBe('CONFERMA');
+    expect(confermataDaPoco([confermata], adesso)).toBe(confermata);
+  });
+
+  it('la ricevuta resta 15 minuti, o finché non la si chiude', () => {
+    expect(passo([confermata], new Date('2026-06-02T09:20:00Z'))).toBe('CONFERMA');
+    expect(passo([confermata], new Date('2026-06-02T09:21:00Z'))).toBe('QUANTITA');
+    expect(passo([confermata], adesso, 'p1')).toBe('QUANTITA');
+    expect(confermataDaPoco([confermata], adesso, 'p1')).toBeUndefined();
+  });
+});
+
+describe('annullare prima di pagare', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('è una POST sull’annullamento della prenotazione', async () => {
+    const finta = vi.fn(
+      async (_percorso: string, _opzioni?: RequestInit) =>
+        new Response(JSON.stringify(prenotazione({ stato: 'ANNULLATA' })), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+    vi.stubGlobal('fetch', finta);
+    vi.stubGlobal('document', { cookie: 'XSRF-TOKEN=abc' });
+
+    const annullata = await soci.annulla('p 1');
+
+    expect(annullata.stato).toBe('ANNULLATA');
+    expect(finta.mock.calls[0][0]).toBe('/api/edizioni/prenotazioni/p%201/annullamento');
+    expect(finta.mock.calls[0][1]?.method).toBe('POST');
   });
 });
 

@@ -97,6 +97,18 @@ public class PrenotazioniController {
         return ResponseEntity.accepted().body(prenotazione);
     }
 
+    /**
+     * Annulla una mia prenotazione prima di pagarla: le bottiglie tornano
+     * disponibili. 200 con la prenotazione ANNULLATA (causa RINUNCIA); 404 se
+     * non è mia; 409 se il pagamento è già partito (PAGAMENTO_IN_CORSO) o è
+     * già confermata o annullata (PRENOTAZIONE_CHIUSA).
+     */
+    @PostMapping("/prenotazioni/{id}/annullamento")
+    @PreAuthorize("hasAnyRole('SOCIO', 'CLIENTE')")
+    public PrenotazioneVista annulla(@PathVariable UUID id, JwtAuthenticationToken utente) {
+        return servizio.annulla(id, utente.getToken().getSubject());
+    }
+
     /** Durata della prelazione, bottiglie per persona, prezzi e tempo per pagare. */
     @GetMapping("/regole-di-vendita")
     @PreAuthorize("hasAnyRole('SOCIO', 'CLIENTE', 'DISTILLATORE', 'RESP_ACQUISTI', 'ADMIN')")

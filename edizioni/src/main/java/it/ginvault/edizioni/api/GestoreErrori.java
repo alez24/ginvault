@@ -4,6 +4,7 @@ import java.util.List;
 
 import it.ginvault.edizioni.applicazione.EdizioneNonTrovata;
 import it.ginvault.edizioni.applicazione.PrenotazioneNonTrovata;
+import it.ginvault.edizioni.dominio.AnnullamentoNonPossibile;
 import it.ginvault.edizioni.dominio.CatalogoRicetteNonDisponibile;
 import it.ginvault.edizioni.dominio.EdizioneNonValida;
 import it.ginvault.edizioni.dominio.FormulazioneGiaUsata;
@@ -40,6 +41,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  *                                       o MAGGIORE_ETA_NON_CONFERMATA
  *   PagamentoNonPossibile            -> 409, motivo PAGAMENTO_GIA_RICHIESTO, PRENOTAZIONE_SCADUTA
  *                                       o PRENOTAZIONE_CHIUSA
+ *   AnnullamentoNonPossibile         -> 409, motivo PAGAMENTO_IN_CORSO o PRENOTAZIONE_CHIUSA
  *   modifica concorrente (blocco ottim.)-> 409
  *   FormulazioneNonUtilizzabile      -> 422 (inesistente, non scelta, versione sbagliata)
  *   EdizioneNonValida                -> 422 (regole dell'edizione)
@@ -87,6 +89,13 @@ class GestoreErrori extends ResponseEntityExceptionHandler {
     @ExceptionHandler(PrenotazioneNonPossibile.class)
     ProblemDetail prenotazioneNonPossibile(PrenotazioneNonPossibile errore) {
         ProblemDetail problema = problema(HttpStatus.CONFLICT, "Prenotazione non possibile", errore.getMessage());
+        problema.setProperty("motivo", errore.motivo().name());
+        return problema;
+    }
+
+    @ExceptionHandler(AnnullamentoNonPossibile.class)
+    ProblemDetail annullamentoNonPossibile(AnnullamentoNonPossibile errore) {
+        ProblemDetail problema = problema(HttpStatus.CONFLICT, "Annullamento non possibile", errore.getMessage());
         problema.setProperty("motivo", errore.motivo().name());
         return problema;
     }

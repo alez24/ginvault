@@ -195,7 +195,12 @@ function SchedaPrenotazione({ prenotazione: p }: { prenotazione: Prenotazione })
       riga = 'Il tempo per pagare è finito';
       break;
     case 'ANNULLATA':
-      riga = p.annullamento?.causa === 'SCADUTA' ? 'Il tempo per pagare è finito' : 'Il pagamento non è riuscito';
+      riga =
+        p.annullamento?.causa === 'SCADUTA'
+          ? 'Il tempo per pagare è finito'
+          : p.annullamento?.causa === 'RINUNCIA'
+            ? 'Annullata prima di pagare'
+            : 'Il pagamento non è riuscito';
       break;
   }
   const classi = ['carta', 'prenotazione', estiva(nome) && 'prenotazione--estate', p.stato === 'ANNULLATA' && 'prenotazione--annullata']

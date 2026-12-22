@@ -36,13 +36,15 @@ spring:
     # Gli script di spring.sql.init partono DOPO che Hibernate ha aggiornato lo schema
     defer-datasource-initialization: true
 
-  # Migrazioni dei DATI (lo schema lo aggiorna Hibernate): script che si possono
-  # ripetere, eseguiti a ogni avvio. Oggi uno: la stagione delle edizioni nate
-  # prima che si scegliesse (migrazioni/stagione-edizioni.sql).
+  # Migrazioni (lo schema lo aggiorna Hibernate): script che si possono
+  # ripetere, eseguiti a ogni avvio. La stagione delle edizioni nate prima che
+  # si scegliesse (migrazioni/stagione-edizioni.sql) e il vincolo della causa
+  # di annullamento con RINUNCIA, che Hibernate non aggiorna da solo
+  # (migrazioni/causa-annullamento.sql).
   sql:
     init:
       mode: always
-      data-locations: classpath:migrazioni/stagione-edizioni.sql
+      data-locations: classpath:migrazioni/stagione-edizioni.sql,classpath:migrazioni/causa-annullamento.sql
 
   # Kafka:
   #  - PUBBLICARE: EdizioneCreata, TiraturaRidotta, TiraturaAumentata,

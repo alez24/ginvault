@@ -605,7 +605,7 @@ Solo il `payload`:
 
 | Campo | Significato |
 |---|---|
-| `causa` | `PAGAMENTO_RIFIUTATO` (dopo `PagamentoFallito`) o `SCADUTA` (il tempo per pagare è finito) |
+| `causa` | `PAGAMENTO_RIFIUTATO` (dopo `PagamentoFallito`), `SCADUTA` (il tempo per pagare è finito) o `RINUNCIA` (chi ha prenotato l'ha annullata prima di pagare). Un valore nuovo in un campo che c'era già: chi legge deve accettare anche cause che non conosce (Notifiche usa un titolo generico e la `spiegazione`) |
 | `spiegazione` | in italiano, per chi ha prenotato: quella di Pagamenti, o "Il tempo per pagare è finito il 1 agosto 2026 alle 11:20: le bottiglie sono tornate disponibili." |
 | `bottiglie` | quante ne sono tornate libere nella quota del `canale` |
 
@@ -622,6 +622,10 @@ POST /prenotazioni/{id}/pagamento ──► RichiestaPagamento ──► Pagamen
   PagamentoRiuscito ──► CONFERMATA, numeri di bottiglia ──► PrenotazioneConfermata
   PagamentoFallito ───► ANNULLATA, bottiglie libere ──────► PrenotazioneAnnullata   (compensazione)
   tempo finito ───────► ANNULLATA, bottiglie libere ──────► PrenotazioneAnnullata   (timeout)
+
+POST /prenotazioni/{id}/annullamento, PRIMA di pagare
+                    ──► ANNULLATA (RINUNCIA), bottiglie libere ──► PrenotazioneAnnullata
+                        (a pagamento partito: 409 PAGAMENTO_IN_CORSO, decide l'esito)
   PagamentoRiuscito a prenotazione annullata ──► RichiestaRimborso ──► RimborsoEseguito
 ```
 
@@ -637,6 +641,15 @@ POST /prenotazioni/{id}/pagamento ──► RichiestaPagamento ──► Pagamen
   altro socio): la prenotazione resta annullata e Edizioni chiede il rimborso
   (`RichiestaRimborso`), una volta sola. Se invece la scadenza non è ancora
   passata, il pagamento conferma: le bottiglie erano ancora tenute.
+- **Annullare prima di pagare.** `POST .../annullamento` annulla una
+  prenotazione non pagata (causa `RINUNCIA`) e libera le bottiglie. Con il
+  pagamento già partito → 409 `PAGAMENTO_IN_CORSO`: l'addebito è in arrivo, e
+  annullare adesso lascerebbe un pagamento senza bottiglie. Pagamento e
+  annullamento bloccano la stessa riga dell'edizione: se arrivano insieme ne
+  passa uno solo, e l'altro risponde 409 (test
+  `pagamentoEAnnullamentoNelloStessoIstanteNonPassanoTuttiEDue`). Se un
+  addebito arrivasse lo stesso dopo l'annullamento (un comando vecchio nel
+  topic), vale la regola del pagamento arrivato tardi: si restituisce.
 - **Un pagamento solo.** `POST .../pagamento` una seconda volta → 409
   `PAGAMENTO_GIA_RICHIESTO`, anche con un doppio clic: le due richieste
   bloccano la stessa riga dell'edizione, e la seconda trova il pagamento già

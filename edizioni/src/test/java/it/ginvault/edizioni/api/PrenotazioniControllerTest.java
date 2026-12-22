@@ -20,12 +20,12 @@ import java.util.List;
 import java.util.UUID;
 
 import it.ginvault.edizioni.applicazione.EdizioneNonTrovata;
-
 import it.ginvault.edizioni.applicazione.PrenotazioneNonTrovata;
 import it.ginvault.edizioni.applicazione.PrenotazioneVista;
 import it.ginvault.edizioni.applicazione.RegoleDiVenditaVista;
 import it.ginvault.edizioni.applicazione.ServizioPrenotazioni;
 import it.ginvault.edizioni.dominio.Acquirente;
+import it.ginvault.edizioni.dominio.AnnullamentoNonPossibile;
 import it.ginvault.edizioni.dominio.Canale;
 import it.ginvault.edizioni.dominio.PagamentoNonPossibile;
 import it.ginvault.edizioni.dominio.PrenotazioneNonPossibile;
@@ -251,6 +251,37 @@ class PrenotazioniControllerTest {
     }
 
     @Test
+    void chiHaPrenotatoAnnullaPrimaDiPagareERiceveLaPrenotazioneAnnullata() throws Exception {
+        when(servizio.annulla(PRENOTAZIONE, "github:1001")).thenReturn(vista());
+
+        for (String ruolo : List.of("SOCIO", "CLIENTE")) {
+            annulla("github:1001", ruolo).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(
+                    PRENOTAZIONE.toString()));
+        }
+        mvc.perform(post("/prenotazioni/{id}/annullamento", PRENOTAZIONE)).andExpect(status().isUnauthorized());
+        for (String ruolo : List.of("DISTILLATORE", "ADMIN", "RESP_ACQUISTI")) {
+            annulla("github:1001", ruolo).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void unAnnullamentoNonPossibileDiventa409ConIlMotivo() throws Exception {
+        when(servizio.annulla(eq(PRENOTAZIONE), any()))
+                .thenThrow(new AnnullamentoNonPossibile(AnnullamentoNonPossibile.Motivo.PAGAMENTO_IN_CORSO,
+                        "Il pagamento è già partito"))
+                .thenThrow(new AnnullamentoNonPossibile(AnnullamentoNonPossibile.Motivo.PRENOTAZIONE_CHIUSA,
+                        "La prenotazione è già annullata."))
+                .thenThrow(new PrenotazioneNonTrovata(PRENOTAZIONE));
+
+        annulla("github:1001", "SOCIO").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Annullamento non possibile"))
+                .andExpect(jsonPath("$.motivo").value("PAGAMENTO_IN_CORSO"));
+        annulla("github:1001", "SOCIO").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.motivo").value("PRENOTAZIONE_CHIUSA"));
+        annulla("github:2002", "SOCIO").andExpect(status().isNotFound());
+    }
+
+    @Test
     void unPagamentoNonPossibileDiventa409ConIlMotivo() throws Exception {
         when(servizio.paga(eq(PRENOTAZIONE), any(), any()))
                 .thenThrow(new PagamentoNonPossibile(PagamentoNonPossibile.Motivo.PAGAMENTO_GIA_RICHIESTO,
@@ -292,6 +323,10 @@ class PrenotazioniControllerTest {
     private ResultActions prenotaComeCliente() throws Exception {
         return mvc.perform(come("google:2002", "CLIENTE", post("/edizioni/{id}/prenotazioni", EDIZIONE)
                 .contentType(MediaType.APPLICATION_JSON).content(DUE_BOTTIGLIE)));
+    }
+
+    private ResultActions annulla(String sub, String ruolo) throws Exception {
+        return mvc.perform(come(sub, ruolo, post("/prenotazioni/{id}/annullamento", PRENOTAZIONE)));
     }
 
     private ResultActions paga(String sub, String ruolo, String corpo) throws Exception {

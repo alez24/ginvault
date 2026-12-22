@@ -899,3 +899,119 @@
   margin: 0.4rem 0 0;
   font-size: 0.85rem;
 }
+
+/* ---- i tre passi della prenotazione ---- */
+
+.passi {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.passi__passo {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.45rem 0 0;
+  border-top: 3px solid var(--filetto);
+  color: var(--testo-2);
+  font-size: 0.92rem;
+}
+
+.passi__numero {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--bordo-campo);
+  border-radius: 50%;
+  background: var(--bianco);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.passi__passo--fatto {
+  border-top-color: var(--salvia-scura);
+}
+
+.passi__passo--fatto .passi__numero {
+  border-color: var(--salvia-scura);
+  background: var(--salvia-scura);
+  color: var(--bianco);
+}
+
+.passi__passo--corrente {
+  border-top-color: var(--abete);
+  color: var(--inchiostro);
+  font-weight: 600;
+}
+
+.passi__passo--corrente .passi__numero {
+  border-color: var(--abete);
+  background: var(--abete);
+  color: var(--bianco);
+}
+
+/* ---- l'annullamento prima di pagare ---- */
+
+.conferma-annullo {
+  margin: 1.25rem 0 0;
+  padding: 0.9rem 1rem;
+  border-left: 3px solid var(--ottone);
+  background: color-mix(in srgb, var(--ottone) 7%, var(--bianco));
+}
+
+.conferma-annullo p {
+  margin: 0;
+}
+
+.conferma-annullo .modulo__azioni {
+  margin-top: 0.8rem;
+}
+
+/* ---- il passo 3: numeri, ricevuta e ritiro ---- */
+
+.ricevuta__numeri {
+  margin: 0.6rem 0 0;
+  font-family: var(--font-titoli);
+  font-size: 1.3rem;
+  line-height: 1.35;
+}
+
+.ricevuta__numero {
+  color: var(--abete);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ricevuta__titoletto {
+  margin: 1.4rem 0 0.4rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--filetto);
+  color: var(--ottone-scuro);
+  font-family: var(--font-testo);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ricevuta__dati {
+  margin: 0;
+}
+
+.ricevuta__riferimento {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.ricevuta > .modulo__azioni {
+  margin-top: 1.4rem;
+}

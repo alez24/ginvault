@@ -64,6 +64,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -90,6 +92,9 @@ import org.testcontainers.kafka.KafkaContainer;
  *  - COMPENSAZIONE: con una carta rifiutata la prenotazione si annulla e
  *    le bottiglie tornano libere (PrenotazioneAnnullata);
  *  - DOPPIO CLIC: due richieste di pagamento insieme mandano un solo comando;
+ *  - ANNULLAMENTO di chi ha prenotato, prima di pagare: le bottiglie tornano
+ *    libere; con il pagamento già partito non si annulla (decide l'esito), e
+ *    pagamento e annullamento insieme non passano mai tutti e due;
  *  - TIMEOUT: a tempo finito la scadenza annulla; il pagamento che arriva dopo
  *    si restituisce (RichiestaRimborso, poi RimborsoEseguito);
  *  - IDEMPOTENZA: un esito ripetuto, con lo stesso eventId o con uno nuovo,
@@ -490,6 +495,108 @@ class SagaPagamentoTest {
         assertThat(righeDiOutbox(sua, "RichiestaPagamento")).isEqualTo(1);
     }
 
+    // ---------------------------------------------------------------- l'annullamento di chi ha prenotato
+
+    @Test
+    void giuliaAnnullaPrimaDiPagareELeBottiglieTornanoLibere() throws Exception {
+        UUID estate = edizione();
+        String giulia = persona("github");
+        UUID sua = prenota(giulia, estate, 2);
+        assertThat(prenotate(estate, Canale.SOCI)).isEqualTo(2);
+
+        annulla(giulia, sua)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stato").value("ANNULLATA"))
+                .andExpect(jsonPath("$.annullamento.causa").value("RINUNCIA"))
+                .andExpect(jsonPath("$.annullamento.spiegazione", startsWith("Hai annullato la prenotazione")));
+
+        assertThat(prenotate(estate, Canale.SOCI)).isZero();
+        JsonNode evento = json.readTree(leggi(EDIZIONI, messaggio(sua, "PrenotazioneAnnullata")).getFirst().value())
+                .path("payload");
+        assertThat(evento.path("causa").asText()).isEqualTo("RINUNCIA");
+        assertThat(evento.path("bottiglie").asInt()).isEqualTo(2);
+        assertThat(righeDiOutbox(sua, "RichiestaPagamento")).isZero();
+        // Non si paga più, né si annulla di nuovo; non è di altri
+        paga(giulia, sua, TOKEN).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.motivo").value("PRENOTAZIONE_CHIUSA"));
+        annulla(giulia, sua).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.motivo").value("PRENOTAZIONE_CHIUSA"));
+        annulla(persona("google"), sua).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void conIlPagamentoInCorsoNonSiAnnullaELEsitoConfermaLePrenotazione() throws Exception {
+        UUID estate = edizione();
+        String giulia = persona("github");
+        UUID sua = prenota(giulia, estate, 2);
+        paga(giulia, sua, TOKEN).andExpect(status().isAccepted());
+
+        annulla(giulia, sua)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Annullamento non possibile"))
+                .andExpect(jsonPath("$.motivo").value("PAGAMENTO_IN_CORSO"));
+        assertThat(stato(sua)).isEqualTo("IN_ATTESA_PAGAMENTO");
+        assertThat(prenotate(estate, Canale.SOCI)).isEqualTo(2);
+
+        // L'esito di Pagamenti arriva: le bottiglie erano ancora sue
+        manda(sua, pagamentoRiuscito(UUID.randomUUID(), sua, UUID.randomUUID(), estate, giulia, "pi_inCorso"));
+        await().atMost(ENTRO).until(() -> "CONFERMATA".equals(stato(sua)));
+        assertThat(numeri(sua)).hasSize(2);
+        assertThat(righeDiOutbox(sua, "RichiestaRimborso")).isZero();
+    }
+
+    @Test
+    void pagamentoEAnnullamentoNelloStessoIstanteNonPassanoTuttiEDue() throws Exception {
+        UUID estate = edizione();
+        String giulia = persona("github");
+        Map<UUID, List<String>> risposte = new LinkedHashMap<>();
+        for (int giro = 0; giro < 6; giro++) {
+            // Una prenotazione per giro (Giulia ne può avere 2 bottiglie in prelazione: una alla volta)
+            UUID sua = prenota(giulia, estate, 1);
+            List<Callable<String>> insieme = List.of(
+                    () -> "paga " + paga(giulia, sua, TOKEN).andReturn().getResponse().getStatus(),
+                    () -> "annulla " + annulla(giulia, sua).andReturn().getResponse().getStatus());
+            List<String> esiti = tuttiInsieme(new ArrayList<>(insieme));
+            risposte.put(sua, esiti);
+            if (esiti.contains("paga 202")) {
+                // Il pagamento è passato: l'annullamento trova il pagamento in corso
+                assertThat(esiti).containsExactly("paga 202", "annulla 409");
+                assertThat(righeDiOutbox(sua, "RichiestaPagamento")).isEqualTo(1);
+                assertThat(stato(sua)).isEqualTo("IN_ATTESA_PAGAMENTO");
+                // Si chiude con un rifiuto, per liberare la bottiglia al giro dopo
+                manda(sua, pagamentoFallito(UUID.randomUUID(), sua, estate, giulia));
+                await().atMost(ENTRO).until(() -> "ANNULLATA".equals(stato(sua)));
+            } else {
+                // L'annullamento è passato: il pagamento trova la prenotazione chiusa, e a Pagamenti non va niente
+                assertThat(esiti).containsExactly("paga 409", "annulla 200");
+                assertThat(righeDiOutbox(sua, "RichiestaPagamento")).isZero();
+                assertThat(stato(sua)).isEqualTo("ANNULLATA");
+            }
+        }
+        assertThat(risposte).hasSize(6);
+        assertThat(prenotate(estate, Canale.SOCI)).isZero();
+    }
+
+    @Test
+    void sulDatabaseDiPrimaLaMigrazioneAccettaLaCausaRinuncia() throws Exception {
+        // Il vincolo come lo aveva scritto Hibernate prima di RINUNCIA (NOT VALID: le righe di altri test restano)
+        jdbc.execute("ALTER TABLE prenotazione DROP CONSTRAINT IF EXISTS prenotazione_causa_annullamento_check");
+        jdbc.execute("ALTER TABLE prenotazione ADD CONSTRAINT prenotazione_causa_annullamento_check"
+                + " CHECK (causa_annullamento IN ('PAGAMENTO_RIFIUTATO', 'SCADUTA')) NOT VALID");
+
+        ResourceDatabasePopulator migrazione = new ResourceDatabasePopulator(
+                new ClassPathResource("migrazioni/causa-annullamento.sql"));
+        migrazione.execute(jdbc.getDataSource());
+        migrazione.execute(jdbc.getDataSource());  // ripetibile
+
+        assertThat(jdbc.queryForObject("select pg_get_constraintdef(oid) from pg_constraint"
+                + " where conname = 'prenotazione_causa_annullamento_check'", String.class)).contains("RINUNCIA");
+        String giulia = persona("github");
+        UUID sua = prenota(giulia, edizione(), 1);
+        annulla(giulia, sua).andExpect(status().isOk());
+        assertThat(stato(sua)).isEqualTo("ANNULLATA");
+    }
+
     // ---------------------------------------------------------------- aiuti: dati e HTTP
 
     /** L'edizione d'estate: 600 bottiglie (12 kg a 20 g), SOCI 300, BAR 150, ONLINE 150, in prelazione. */
@@ -517,6 +624,10 @@ class SagaPagamentoTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return UUID.fromString(JsonPath.read(risposta, "$.id"));
+    }
+
+    private ResultActions annulla(String socio, UUID prenotazione) throws Exception {
+        return mvc.perform(come(socio, "SOCIO", post("/prenotazioni/{id}/annullamento", prenotazione)));
     }
 
     private ResultActions paga(String socio, UUID prenotazione, String metodo) throws Exception {
