@@ -72,6 +72,8 @@ class GatewaySicurezzaTest {
         });
         servizioFinto.start();
         registro.add("EDIZIONI_URI", () -> "http://127.0.0.1:" + servizioFinto.getAddress().getPort());
+        // Anche Notifiche: così si vede se il WebSocket degli avvisi arriva al servizio
+        registro.add("NOTIFICHE_URI", () -> "http://127.0.0.1:" + servizioFinto.getAddress().getPort());
     }
 
     @AfterAll
@@ -288,6 +290,38 @@ class GatewaySicurezzaTest {
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{}")
                 .exchange()
                 .expectStatus().isForbidden();
+
+        assertThat(pathRicevuto.get()).isNull();
+    }
+
+    // ---------------------------------------------------------------- WebSocket degli avvisi: l'Origin
+
+    @Test
+    void unWebSocketDaUnAltroSitoConUtenteLoggatoRisponde403ENonArrivaANotifiche() {
+        // La pagina di un altro sito aperta dallo stesso browser: il cookie SESSION
+        // viaggia lo stesso, quindi l'utente risulta loggato. Lo ferma l'Origin
+        // (OriginWebSocketFilter), con le origini ammesse di application.yml.
+        client.mutateWith(utenteGitHub("SOCIO"))
+                .get().uri("/api/notifiche/avvisi")
+                .header(HttpHeaders.UPGRADE, "websocket")
+                .header(HttpHeaders.CONNECTION, "Upgrade")
+                .header(HttpHeaders.ORIGIN, "https://sito-malevolo.example")
+                .exchange()
+                .expectStatus().isForbidden();
+
+        assertThat(pathRicevuto.get()).isNull();
+    }
+
+    @Test
+    void unWebSocketSenzaLoginRisponde401PrimaDelControlloDellOrigin() {
+        // Spring Security viene prima dei filtri del gateway: senza sessione il
+        // 403 dell'Origin non si vede, la risposta è 401 (come sul cluster con curl)
+        client.get().uri("/api/notifiche/avvisi")
+                .header(HttpHeaders.UPGRADE, "websocket")
+                .header(HttpHeaders.CONNECTION, "Upgrade")
+                .header(HttpHeaders.ORIGIN, "https://sito-malevolo.example")
+                .exchange()
+                .expectStatus().isUnauthorized();
 
         assertThat(pathRicevuto.get()).isNull();
     }
